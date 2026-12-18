@@ -390,6 +390,36 @@ pub(super) fn edit_note(
         }
         if let Event::Key(key) = &event
             && !editor.session.confirming_exit()
+            && key.modifiers.is_empty()
+            && key.code == KeyCode::F(7)
+        {
+            if key.kind != KeyEventKind::Press {
+                continue;
+            }
+            match notebook.backlinks(&path) {
+                Ok(paths) if paths.is_empty() => editor.notice = "Sin enlaces entrantes.".into(),
+                Ok(paths) => {
+                    let labels = paths
+                        .iter()
+                        .map(|p| p.display().to_string())
+                        .collect::<Vec<_>>();
+                    if let Some(index) = super::note_lists::choose(
+                        terminal,
+                        " Enlaces entrantes ",
+                        "abrir",
+                        &labels,
+                    )? {
+                        editor.request_link(notebook, &mut path, paths[index].clone());
+                    }
+                }
+                Err(error) => {
+                    editor.notice = format!("No se pudieron consultar los enlaces: {error}")
+                }
+            }
+            continue;
+        }
+        if let Event::Key(key) = &event
+            && !editor.session.confirming_exit()
             && key.modifiers == KeyModifiers::CONTROL
             && key.code == KeyCode::Char('l')
         {
@@ -436,7 +466,7 @@ impl NoteEditor<NoteFile> {
     }
 
     fn handle_note_event(&mut self, event: Event, notebook: &Notebook, path: &mut PathBuf) -> bool {
-        let leave = if !self.session.confirming_exit()
+        if !self.session.confirming_exit()
             && let Event::Key(key) = &event
             && key.modifiers == KeyModifiers::CONTROL
             && key.code == KeyCode::Char('o')
@@ -447,19 +477,10 @@ impl NoteEditor<NoteFile> {
             let Some(target) = self.link_target(path) else {
                 return false;
             };
-            if self.is_dirty()
-                && let Err(error) = notebook.open_relative(&target)
-            {
-                self.show_link_error(&target, error);
-                return false;
-            }
-            self.pending_link = Some(target);
-            self.dispatch(EditorCommand::RequestExit)
-        } else {
-            self.handle(event)
-        };
-
-        if !leave {
+            self.request_link(notebook, path, target);
+            return false;
+        }
+        if !self.handle(event) {
             if !self.session.confirming_exit() {
                 self.pending_link = None;
             }
@@ -468,6 +489,24 @@ impl NoteEditor<NoteFile> {
         let Some(target) = self.pending_link.take() else {
             return true;
         };
+        self.open_target(notebook, path, target);
+        false
+    }
+
+    fn request_link(&mut self, notebook: &Notebook, path: &mut PathBuf, target: PathBuf) {
+        if self.is_dirty() {
+            if let Err(error) = notebook.open_relative(&target) {
+                self.show_link_error(&target, error);
+                return;
+            }
+            self.pending_link = Some(target);
+            self.dispatch(EditorCommand::RequestExit);
+        } else {
+            self.open_target(notebook, path, target);
+        }
+    }
+
+    fn open_target(&mut self, notebook: &Notebook, path: &mut PathBuf, target: PathBuf) {
         // The destination may have changed while the confirmation was open.
         match notebook.open_relative(&target) {
             Ok(file) => {
@@ -479,7 +518,6 @@ impl NoteEditor<NoteFile> {
                 self.show_link_error(&target, error);
             }
         }
-        false
     }
 }
 
@@ -611,7 +649,7 @@ impl<S: CheckpointStore> NoteEditor<S> {
                 "Sin cambios en el borrador"
             };
             format!(
-                "{state} · Ctrl+G guardar · Esc volver\nCtrl+L insertar enlace · Ctrl+O seguir enlace\n{}\n{}",
+                "{state} · Ctrl+G guardar · Esc volver\nCtrl+L insertar enlace · Ctrl+O seguir · F7 enlaces entrantes\n{}\n{}",
                 sync_label(sync),
                 self.notice
             )

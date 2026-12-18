@@ -1,3 +1,4 @@
+mod backlinks;
 mod trash;
 pub use trash::TrashedNote;
 

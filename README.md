@@ -45,6 +45,7 @@ Para crear tu primera nota, pulsá `n`, escribí `Ideas` y confirmá con `Enter`
 | Editor | `Ctrl+G` | Guardar la nota en disco |
 | Editor | `Ctrl+L` | Buscar una nota para insertar un enlace |
 | Editor | `Ctrl+O` | Seguir el enlace bajo el cursor |
+| Editor | `F7` | Ver y abrir las notas que enlazan a la nota actual |
 | Editor | `Ctrl+S` | Mostrar un recordatorio del atajo de guardado |
 | Editor | `Esc` | Volver a la lista o mostrar el aviso de cambios sin guardar |
 | Lista o editor | `F5` | Reintentar el envío de cambios guardados pendientes, sin guardar el borrador |

@@ -66,6 +66,14 @@ pub fn link_at(lines: &[String], (row, column): (usize, usize)) -> Option<String
     previous
 }
 
+/// Match actual Markdown links, including references, rather than mentions or images.
+pub fn links_to(text: &str, source: &Path, target: &Path) -> bool {
+    Parser::new(text).any(|event| {
+        matches!(event, Event::Start(Tag::Link { dest_url, .. })
+            if resolve_link(source, &dest_url).as_deref() == Some(target))
+    })
+}
+
 /// Normalize relative links without allowing parent traversal past the notebook root.
 pub fn resolve_link(source: &Path, destination: &str) -> Option<PathBuf> {
     let path = destination.split(['#', '?']).next()?;

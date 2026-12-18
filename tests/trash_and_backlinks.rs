@@ -90,3 +90,40 @@ fn trash_rejects_symlinks_and_escaping_paths() {
     fs::write(item.path().join("original"), "../A.md").unwrap();
     assert!(book.trash_entries().unwrap().is_empty());
 }
+
+#[test]
+fn backlinks_are_unique_relative_and_refreshed_after_deletion_and_restore() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for folder in ["work", "personal", "daily"] {
+        fs::create_dir(root.join(folder)).unwrap();
+    }
+    let target = Path::new("work/Ideas del día.md");
+    fs::write(root.join(target), "[Self](Ideas%20del%20d%C3%ADa.md)").unwrap();
+    fs::write(root.join("personal/Ideas del día.md"), "Other").unwrap();
+    fs::write(
+        root.join("Index.md"),
+        "[Work](work/Ideas%20del%20d%C3%ADa.md#plan)\n[Again](<work/Ideas del día.md>)",
+    )
+    .unwrap();
+    fs::write(
+        root.join("daily/Index.md"),
+        "[Link][work]\n\n[work]: <../work/Ideas del día.md>",
+    )
+    .unwrap();
+    fs::write(root.join("Other.md"), "[Other](<personal/Ideas del día.md>)\nIdeas del día\n`[Code](<work/Ideas del día.md>)`\n![Image](<work/Ideas del día.md>)").unwrap();
+    let mut book = Notebook::open(root).unwrap();
+    book.enter("daily").unwrap();
+    let sources = book.backlinks(target).unwrap();
+    assert_eq!(
+        sources,
+        [Path::new("Index.md"), Path::new("daily/Index.md")]
+    );
+    assert!(book.open_relative(&sources[0]).is_ok());
+    book.trash_note("Index.md").unwrap();
+    assert_eq!(book.backlinks(target).unwrap(), [Path::new("Index.md")]);
+    book.restore_note(&book.trash_entries().unwrap()[0])
+        .unwrap();
+    assert_eq!(book.backlinks(target).unwrap(), sources);
+    assert!(book.backlinks(Path::new("Other.md")).unwrap().is_empty());
+}
