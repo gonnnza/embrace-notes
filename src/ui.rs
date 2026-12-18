@@ -377,6 +377,45 @@ mod tests {
     }
 
     #[test]
+    fn markdown_heading_previews_when_leaving_the_line_without_saving() {
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("Local.md");
+        std::fs::write(&file, "").unwrap();
+        let ctx = Context::default();
+        layout::style(&ctx);
+        let mut app = Workspace::new(root.path().to_owned()).unwrap();
+        app.go(Destination::Open("Local.md".into(), 0)).unwrap();
+        render(&mut app, &ctx, vec![], false);
+        let is_heading = |output: egui::FullOutput| {
+            output.shapes.iter().any(|shape| match &shape.shape {
+                egui::Shape::Text(text) => text.galley.job.sections.iter().any(|section| {
+                    section.format.font_id.size == 32.
+                        && &text.galley.text()[section.byte_range.clone()] == "Título"
+                }),
+                _ => false,
+            })
+        };
+        render(&mut app, &ctx, vec![Event::Text("# Título".into())], false);
+        assert!(!is_heading(render(&mut app, &ctx, vec![], false)));
+        render(
+            &mut app,
+            &ctx,
+            vec![key(Key::Enter, Modifiers::NONE)],
+            false,
+        );
+        assert!(is_heading(render(&mut app, &ctx, vec![], false)));
+        render(
+            &mut app,
+            &ctx,
+            vec![key(Key::ArrowUp, Modifiers::NONE)],
+            false,
+        );
+        assert!(!is_heading(render(&mut app, &ctx, vec![], false)));
+        assert!(app.dirty());
+        assert_eq!(std::fs::read_to_string(file).unwrap(), "");
+    }
+
+    #[test]
     fn deletion_waits_for_explicit_confirmation_and_cancel_keeps_the_note() {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("Local.md");

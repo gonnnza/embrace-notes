@@ -30,7 +30,7 @@ Embrace guarda el nombre de usuario y el remoto `embrace` en la configuración G
 
 Elegí **Nueva nota**, escribí `Ideas` y confirmá con `Enter`. Escribí unas líneas y pulsá `Ctrl+G`. Con la configuración predeterminada, el archivo queda en `~/Documentos/EmbraceNotes/Ideas.md`. Volvé a Inicio con `Esc` y hacé clic en la nota para abrirla de nuevo.
 
-La barra de formato inserta títulos, negrita, cursiva, listas, tareas, citas, código y enlaces Markdown. **Vista previa** muestra el borrador con formato. Usá **Editar** para volver al texto.
+La barra de formato inserta títulos, negrita, cursiva, listas, tareas, citas, código y enlaces Markdown. Si escribís `# Título` o `## Subtítulo`, al mover el cursor a otra línea se ve como encabezado, sin guardar. **Vista previa** muestra el borrador completo con formato. Usá **Editar** para volver al editor.
 
 | Pantalla | Tecla | Acción |
 | --- | --- | --- |

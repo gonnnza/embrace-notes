@@ -1,7 +1,7 @@
 use super::*;
 use egui::{
-    Id, TextEdit, Ui,
-    text::{CCursor, CCursorRange},
+    Color32, FontFamily, FontId, Id, TextEdit, Ui,
+    text::{CCursor, CCursorRange, LayoutJob, TextFormat},
 };
 use egui_commonmark::{CommonMarkCache, CommonMarkViewer};
 use embrace_notes::{
@@ -9,6 +9,75 @@ use embrace_notes::{
     domain::links::{link_at, markdown_link, resolve_link},
     infrastructure::filesystem::NoteFile,
 };
+use pulldown_cmark::{Event, Parser, Tag};
+
+fn live_heading_layout(
+    text: &str,
+    editing: Option<&std::ops::Range<usize>>,
+    color: Color32,
+    width: f32,
+) -> LayoutJob {
+    let mut job = LayoutJob::default();
+    job.wrap.max_width = width;
+    let body = TextFormat::simple(FontId::proportional(18.), color);
+    // Keep even the hidden characters in the galley so cursor and selection indices
+    // still address the original Markdown buffer.
+    let marker = TextFormat::simple(FontId::proportional(1.), Color32::TRANSPARENT);
+    let mut rendered = 0;
+    for (event, range) in Parser::new(text).into_offset_iter() {
+        let Event::Start(Tag::Heading { level, .. }) = event else {
+            continue;
+        };
+        let source = text[range.clone()].trim_end_matches('\n');
+        let hashes = level as usize;
+        if source.contains('\n')
+            || !source
+                .as_bytes()
+                .get(..hashes)
+                .is_some_and(|prefix| prefix.iter().all(|&byte| byte == b'#'))
+            || !matches!(source.as_bytes().get(hashes), None | Some(b' ' | b'\t'))
+        {
+            continue;
+        }
+        let line_start = text[..range.start].rfind('\n').map_or(0, |i| i + 1);
+        let line_end = range.start + source.len();
+        if editing.is_some_and(|r| r.start <= line_end && r.end >= line_start) {
+            continue;
+        }
+        let content = source[hashes..].trim_start_matches([' ', '\t']);
+        let trimmed = content.trim_end_matches([' ', '\t']);
+        let without_hashes = trimmed.trim_end_matches('#');
+        let title = if without_hashes.len() < trimmed.len()
+            && (without_hashes.is_empty() || without_hashes.ends_with([' ', '\t']))
+        {
+            without_hashes.trim_end_matches([' ', '\t'])
+        } else {
+            trimmed
+        };
+        let content_start = line_end - content.len();
+        job.append(&text[rendered..range.start], 0., body.clone());
+        job.append(&text[range.start..content_start], 0., marker.clone());
+        job.append(
+            title,
+            0.,
+            TextFormat::simple(
+                FontId::new(
+                    [32., 28., 24., 22., 20., 18.][hashes - 1],
+                    FontFamily::Name("heading".into()),
+                ),
+                color,
+            ),
+        );
+        job.append(
+            &text[content_start + title.len()..line_end],
+            0.,
+            marker.clone(),
+        );
+        rendered = line_end;
+    }
+    job.append(&text[rendered..], 0., body);
+    job
+}
 
 pub(super) struct Page {
     pub path: PathBuf,
@@ -180,12 +249,21 @@ impl Page {
             state.store(ui.ctx(), self.id);
             ui.memory_mut(|m| m.request_focus(self.id));
         }
+        let selection = self.selection.clone();
+        let id = self.id;
+        let mut layouter = |ui: &Ui, buffer: &dyn egui::TextBuffer, width| {
+            let editing = ui.memory(|m| m.has_focus(id)).then_some(&selection);
+            let job =
+                live_heading_layout(buffer.as_str(), editing, ui.visuals().text_color(), width);
+            ui.fonts_mut(|fonts| fonts.layout_job(job))
+        };
         let output = TextEdit::multiline(&mut self.text)
             .id(self.id)
             .frame(false)
             .desired_width(f32::INFINITY)
             .desired_rows(18)
             .font(egui::FontId::proportional(18.))
+            .layouter(&mut layouter)
             .hint_text("Empezá a escribir…")
             .show(ui);
         if let Some(range) = output.cursor_range {
@@ -208,9 +286,42 @@ impl Page {
             }
         }
         self.focus = self.focus && !output.response.has_focus();
-        if self.focus {
+        if self.focus
+            || self.selection != selection
+            || output.response.changed()
+            || output.response.gained_focus()
+            || output.response.lost_focus()
+        {
             ui.ctx().request_repaint();
         }
         Ok(None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn live_layout_preserves_source_and_only_styles_inactive_markdown_headings() {
+        let source = "# Edición\n## Título ##\n#etiqueta\n\n```\n# Código\n```\n";
+        let job = live_heading_layout(source, Some(&(4..4)), Color32::WHITE, 400.);
+        assert_eq!(job.text, source);
+
+        let formatted = |family: &FontFamily| {
+            job.sections
+                .iter()
+                .filter(|section| &section.format.font_id.family == family)
+                .map(|section| &source[section.byte_range.clone()])
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(formatted(&FontFamily::Name("heading".into())), ["Título"]);
+        let hidden: Vec<_> = job
+            .sections
+            .iter()
+            .filter(|section| section.format.color == Color32::TRANSPARENT)
+            .map(|section| &source[section.byte_range.clone()])
+            .collect();
+        assert_eq!(hidden, ["## ", " ##"]);
     }
 }
