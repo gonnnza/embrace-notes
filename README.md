@@ -149,3 +149,7 @@ La prueba usa notas ficticias y un remoto Git temporal inaccesible. Verifica que
 - [Integración Git y recuperación ante interrupciones](docs/integracion-git-y-recuperacion.md)
 - [Recepción de cambios](docs/recepcion-de-cambios.md) y [reintentos de envío](docs/reintento-automatico.md)
 - [Tareas en GitHub](https://github.com/gonnnza/embrace-notes/issues)
+
+## Licencia
+
+Embrace Notes se distribuye bajo la [Licencia Pública General de GNU, versión 3 únicamente](LICENSE) (`GPL-3.0-only`).
