@@ -7,3 +7,5 @@ edition = "2024"
 crossterm = "0.29"
 ratatui = "0.30"
 ratatui-textarea = "0.9"
+
+tempfile = "3"

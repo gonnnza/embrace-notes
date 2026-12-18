@@ -1,7 +1,73 @@
 # Embrace Notes
 
-Proyecto de una aplicación de terminal en Rust para tomar notas personales sin conexión y sincronizarlas con GitHub.
+Embrace Notes es un editor de notas Markdown para la terminal, escrito en Rust. Trabajás directamente sobre archivos `.md` de una carpeta local, sin conexión y sin necesidad de configurar una cuenta de GitHub.
 
-El proyecto está en etapa de definición de requisitos y arquitectura. El primer prototipo permite probar la [terminal y el editor](docs/terminal-y-editor.md).
+**Solo `Ctrl+G` guarda en disco.** Podés escribir, pegar texto y deshacer cambios sin modificar el archivo original hasta que decidas guardar.
 
-En una terminal interactiva de Linux, ejecutá `cargo run --locked`. El prototipo permite editar y pegar texto. `Ctrl+G` toma una copia en memoria para comprobar el atajo; `Ctrl+S` no guarda. `Esc` sale o, si hay un borrador modificado, ofrece volver al editor o descartarlo. No escribe archivos ni sincroniza con GitHub.
+## Primeros pasos
+
+La plataforma inicial es **Linux x86_64**. Para compilar necesitás [Rust estable y Cargo](https://www.rust-lang.org/tools/install). La primera compilación puede necesitar conexión para descargar dependencias.
+
+Desde la raíz del proyecto, creá una carpeta de prueba y abrila en el editor:
+
+```bash
+mkdir -p "$HOME/Notas"
+cargo run --locked -- "$HOME/Notas"
+```
+
+También podés pasar la ruta de una carpeta existente. Si omitís la ruta, Embrace abre el directorio actual.
+
+## Editor local
+
+Para crear tu primera nota, pulsá `n`, escribí `Ideas` y confirmá con `Enter`. Escribí unas líneas y pulsá `Ctrl+G`. Con el ejemplo anterior, el archivo queda en `~/Notas/Ideas.md`. Volvé a la lista con `Esc` y pulsá `Enter` para abrirlo de nuevo.
+
+| Pantalla | Tecla | Acción |
+| --- | --- | --- |
+| Lista | `n` | Empezar una nota nueva |
+| Lista | `↑` / `↓` y `Enter` | Elegir y abrir una nota |
+| Lista | `Esc` | Salir de Embrace |
+| Nombre de la nota | `Enter` / `Esc` | Confirmar el nombre o cancelar |
+| Editor | `Ctrl+G` | Guardar la nota en disco |
+| Editor | `Ctrl+S` | Mostrar un recordatorio del atajo de guardado |
+| Editor | `Esc` | Volver a la lista o mostrar el aviso de cambios sin guardar |
+| Aviso de cambios | `Esc` / `d` | Seguir editando o descartar los cambios y volver a la lista |
+
+La extensión `.md` se agrega si falta. El archivo se crea al guardar por primera vez. Si el nombre ya está ocupado, Embrace te pide que elijas otro. Si falla la escritura o detecta que el archivo cambió en disco desde que lo abriste, muestra un error y conserva el borrador en el editor.
+
+## Estado del proyecto
+
+El editor permite crear, abrir y modificar notas Markdown en UTF-8. La lista muestra los archivos `.md` de la carpeta elegida. La navegación por subcarpetas, la búsqueda y el seguimiento de enlaces están [planificados](docs/requisitos-funcionales.md).
+
+**El guardado es local.** La interfaz todavía no envía ni recibe notas de GitHub.
+
+## Desarrollo
+
+El proyecto usa [Ratatui](https://ratatui.rs/) para la interfaz, [Crossterm](https://docs.rs/crossterm/) para los eventos de terminal y [ratatui-textarea](https://docs.rs/ratatui-textarea/) para la edición.
+
+El código se organiza por capas y, dentro de cada una, por funcionalidad:
+
+| Directorio | Responsabilidad |
+| --- | --- |
+| [`src/ui/`](src/ui/) | Lista de notas, editor, atajos y avisos |
+| [`src/application/`](src/application/) | Sesión de edición, guardado y confirmación de salida |
+| [`src/domain/`](src/domain/) | Reglas de las notas y los borradores |
+| [`src/infrastructure/`](src/infrastructure/) | Archivos locales |
+| [`tests/`](tests/) | Pruebas de sesión y del almacenamiento local |
+
+Para verificar el proyecto:
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
+## Documentación
+
+- [Requisitos funcionales y criterios de aceptación](docs/requisitos-funcionales.md)
+- [Decisiones confirmadas y preguntas abiertas](docs/requisitos-y-decisiones.md)
+- [Arquitectura](docs/arquitectura.md)
+- [Terminal y editor](docs/terminal-y-editor.md)
+- [Formato de notas y enlaces](docs/formato-de-notas-y-enlaces.md)
+- [Recepción de cambios](docs/recepcion-de-cambios.md) y [reintentos de envío](docs/reintento-automatico.md)
+- [Tareas en GitHub](https://github.com/gonnnza/embrace-notes/issues)

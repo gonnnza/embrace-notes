@@ -1,6 +1,6 @@
 # DEC-01: terminal, editor y plataformas
 
-**Estado:** Ratatui, Crossterm y `ratatui-textarea` integrados en un prototipo; queda la validación en la terminal habitual. [Issue DEC-01](https://github.com/gonnnza/embrace-notes/issues/1).
+**Estado:** Ratatui, Crossterm y `ratatui-textarea` adoptados; prototipo validado en una pseudoterminal de Linux. La plataforma inicial es Linux x86_64; macOS, Windows, WSL y sesiones con SSH o tmux quedan sin validar. [Issue DEC-01](https://github.com/gonnnza/embrace-notes/issues/1).
 
 ## Bibliotecas candidatas
 
@@ -19,6 +19,6 @@
 
 ## Validación antes de cerrar la decisión
 
-El prototipo (`cargo run --locked`) comprueba los atajos con una copia en memoria. No abre ni guarda archivos y no implementa la sincronización. Las pruebas unitarias cubren los atajos y volver o descartar desde el aviso de salida. En una pseudoterminal de Linux se verificaron ambos atajos, `Ctrl+S` sin bloqueo por control de flujo, pegado multilínea UTF-8, descarte y restauración de la terminal.
+El primer prototipo comprobó los atajos con una copia en memoria. En una pseudoterminal de Linux (`TERM=xterm-256color`) se verificaron ambos atajos, `Ctrl+S` sin bloqueo por control de flujo, pegado multilínea UTF-8, redimensionado a 44×9 y 100×30 con el texto intacto, descarte y restauración de la terminal.
 
-Antes de cerrar la decisión, repetir el recorrido en la terminal habitual y comprobar visualmente el redimensionado. El guardado real de `RF-06`, la creación y reapertura de notas de `RF-01` y el aviso al cambiar de nota de `RF-11` quedan para sus propias tareas.
+El [editor local](../README.md#editor-local) ya permite crear, guardar y reabrir notas Markdown (`RF-01`). Solo `Ctrl+G` escribe en disco (`RF-06`); para volver a la lista con cambios pendientes se debe descartar explícitamente o volver al editor (`RF-11`). Queda pendiente la comprobación visual en una terminal gráfica de escritorio.
