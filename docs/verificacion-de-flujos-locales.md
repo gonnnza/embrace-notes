@@ -13,7 +13,7 @@ Esta revisión corresponde a los flujos de la primera versión definidos en los 
 
 Pasaron `cargo fmt --all -- --check`, `cargo clippy --locked --all-targets -- -D warnings` y las 32 pruebas de `cargo test --locked`. Los recorridos de enlaces, guardado, envío y configuración se comprobaron también en una terminal con la red aislada. El agente SSH y el acceso a un repositorio de notas real no formaron parte de esa prueba.
 
-La recepción automática y la clasificación completa de errores de sincronización quedan fuera de esta verificación.
+La recepción automática y la clasificación de errores se comprobaron en la verificación posterior.
 
 ## Verificación adicional: carpetas (`RF-18`)
 
@@ -25,3 +25,17 @@ En una pseudoterminal se comprobó la creación con `c`, el renombrado con `r` y
 - `RF-13`: dos copias con cambios incompatibles conservan las dos versiones sin sobrescribirlas. `F6` muestra la ruta en conflicto y el aviso persiste al reabrir.
 - `RF-16`: se comprobó cancelar y confirmar el envío a la papelera, reiniciar y restaurar sin red. Si la ruta original ya está ocupada, la nota que la ocupa queda intacta y la eliminada sigue en la papelera.
 - `RF-20`: `F7` muestra solo notas con enlaces reales al destino, no menciones ni enlaces a homónimos de otra carpeta. Se comprobó la apertura del resultado y el estado sin enlaces.
+
+## Verificación de movimientos, recepción, resolución e historial
+
+- `RF-14`: cambios de nombre y carpeta, enlaces entrantes y salientes, autorreferencias, espacios y destinos ocupados.
+- `RF-15`: dos copias y un remoto temporal, recepción inicial y durante la edición, divergencia compatible, borrador protegido y recuperación de una integración interrumpida con cambios externos.
+- `RF-17`: comparación, cancelación, elecciones diferentes por nota e integración combinada confirmada con `Ctrl+G`. Se comprobó que el commit resultante conserva los dos padres.
+- `RF-19`: consulta de revisiones de Git y copias anteriores sin Git. En pseudoterminal se comprobó que cargar una versión no reemplaza el archivo antes de `Ctrl+G`.
+- `RF-24`: errores simulados de red, acceso, certificado y causa desconocida, y conflictos reales entre copias Git locales. No se utilizaron credenciales ni repositorios personales.
+
+## Resultado de la regresión (QA-01)
+
+Los flujos de la matriz y las verificaciones adicionales pasaron. `cargo fmt --all -- --check`, `cargo clippy --locked --offline --all-targets -- -D warnings` y `cargo test --locked --offline` terminaron sin errores. Las 59 pruebas automatizadas pasaron también con la red aislada. Los recorridos de traslado, historial, recepción con un borrador activo y resolución de conflictos se probaron además en pseudoterminal.
+
+No se probó un envío a un repositorio real de GitHub ni el acceso con credenciales personales. El índice local compartido de `TEC-02` sigue pendiente: la búsqueda y los enlaces entrantes consultan los archivos guardados.
