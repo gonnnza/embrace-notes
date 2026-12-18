@@ -1,4 +1,6 @@
 mod backlinks;
+mod history;
+pub use history::Version;
 mod trash;
 pub use trash::TrashedNote;
 
@@ -209,6 +211,7 @@ impl Notebook {
             .map(str::to_owned)
             .collect();
         Ok(NoteFile {
+            root: self.root.clone(),
             outgoing: self.outgoing.clone(),
             relative: folder.join(name),
             path,
@@ -219,8 +222,10 @@ impl Notebook {
 }
 
 fn valid_folder(name: &str) -> bool {
-    !matches!(name, "" | "." | ".." | ".git" | trash::DIRECTORY)
-        && !name.contains(['/', '\\'])
+    !matches!(
+        name,
+        "" | "." | ".." | ".git" | ".embrace-history" | trash::DIRECTORY
+    ) && !name.contains(['/', '\\'])
         && !name.chars().any(char::is_control)
 }
 
@@ -256,6 +261,7 @@ fn read_note(path: &Path) -> io::Result<String> {
 }
 
 pub struct NoteFile {
+    root: PathBuf,
     outgoing: Rc<dyn SavedChanges>,
     relative: PathBuf,
     path: PathBuf,
@@ -291,6 +297,12 @@ impl CheckpointStore for NoteFile {
                 return Err(io::Error::other("La nota es de solo lectura"));
             }
             temp.as_file().set_permissions(permissions)?;
+            if original != &text {
+                history::archive(&self.root, &self.relative, original)?;
+                if read_note(&self.path)? != *original {
+                    return Err(io::Error::other("La nota cambió mientras se guardaba"));
+                }
+            }
             temp.persist(&self.path)?;
         } else {
             temp.persist_noclobber(&self.path)?;

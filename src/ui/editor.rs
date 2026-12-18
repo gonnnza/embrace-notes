@@ -420,6 +420,21 @@ pub(super) fn edit_note(
         if let Event::Key(key) = &event
             && !editor.session.confirming_exit()
             && key.modifiers.is_empty()
+            && key.code == KeyCode::F(9)
+        {
+            if key.kind == KeyEventKind::Press {
+                if editor.is_dirty() {
+                    editor.notice =
+                        "Guardá o descartá el borrador antes de cargar otra versión.".into();
+                } else if let Err(error) = editor.browse_history(terminal, notebook, &path) {
+                    editor.notice = format!("Historial no disponible: {error}");
+                }
+            }
+            continue;
+        }
+        if let Event::Key(key) = &event
+            && !editor.session.confirming_exit()
+            && key.modifiers.is_empty()
             && key.code == KeyCode::F(7)
         {
             if key.kind != KeyEventKind::Press {
@@ -486,6 +501,54 @@ struct NoteEditor<S> {
 }
 
 impl NoteEditor<NoteFile> {
+    fn browse_history(
+        &mut self,
+        terminal: &mut DefaultTerminal,
+        notebook: &Notebook,
+        path: &Path,
+    ) -> io::Result<()> {
+        let versions = notebook.history(path)?;
+        if versions.is_empty() {
+            self.notice = "No hay versiones anteriores.".into();
+            return Ok(());
+        }
+        let labels: Vec<_> = versions
+            .iter()
+            .enumerate()
+            .map(|(i, v)| {
+                let preview: String = v
+                    .text
+                    .lines()
+                    .next()
+                    .unwrap_or("")
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .take(80)
+                    .collect();
+                format!("{} · {} · {preview}", i + 1, v.label)
+            })
+            .collect();
+        if let Some(index) = super::note_lists::choose(
+            terminal,
+            " Historial local ",
+            "cargar en el editor",
+            &labels,
+        )? {
+            let lines: Vec<String> = versions[index]
+                .text
+                .replace("\r\n", "\n")
+                .split('\n')
+                .map(str::to_owned)
+                .collect();
+            self.editor = TextArea::new(lines);
+            self.editor.set_wrap_mode(WrapMode::Word);
+            self.editor
+                .set_block(Block::bordered().title(format!(" {} ", path.display())));
+            self.notice = "Versión cargada · Ctrl+G para restaurarla en disco.".into();
+        }
+        Ok(())
+    }
+
     fn open(file: NoteFile, path: &Path) -> Self {
         let mut editor = Self::new(EditorSession::new(file));
         editor
@@ -678,7 +741,7 @@ impl<S: CheckpointStore> NoteEditor<S> {
                 "Sin cambios en el borrador"
             };
             format!(
-                "{state} · Ctrl+G guardar · Esc volver\nCtrl+L insertar enlace · Ctrl+O seguir · F7 enlaces entrantes\n{}\n{}",
+                "{state} · Ctrl+G guardar · Esc volver\nCtrl+L insertar enlace · Ctrl+O seguir · F7 entrantes · F9 historial\n{}\n{}",
                 sync_label(sync),
                 self.notice
             )

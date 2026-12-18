@@ -74,7 +74,7 @@ La interfaz usa `ratatui`, `crossterm` y `ratatui-textarea`. El envío en segund
 - **Búsqueda local:** empezar con un índice en memoria, construido a partir de los archivos guardados. Actualizarlo al guardar, mover, eliminar o recibir cambios. Usar los enlaces indexados para calcular qué notas apuntan a la nota actual, sin necesitar conexión.
 - **Papelera (`RF-16`):** después de confirmar, se mueve el archivo local a una entrada independiente de `.embrace-trash/` con su ruta original. La restauración recrea las carpetas necesarias sin seguir enlaces simbólicos ni sobrescribir una ruta ocupada. La papelera se excluye de la navegación y de las consultas.
 - **Enlaces entrantes (`RF-20`):** al consultar una nota se recorren los Markdown locales guardados y se resuelven los enlaces desde la carpeta de cada origen. Cada nota que apunta al destino aparece una vez, por su ruta relativa. La consulta no requiere red ni un índice persistente.
-- **Historial:** consultar las versiones disponibles en el Git local. Cargar una versión en el editor no modifica el archivo hasta que se presiona `Ctrl+G`.
+- **Historial (`RF-19`):** se consultan revisiones por ruta en el Git local y las copias previas de `.embrace-history/`, directorio reservado y excluido de la navegación. Cargar una versión en el editor no modifica el archivo hasta que se presiona `Ctrl+G`.
 - **Configuración y borradores:** guardar la configuración específica del equipo fuera del repositorio. El texto sin guardar vive en memoria y nunca se incluye en un envío a GitHub.
 
 ## 4. Edición y guardado

@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::Path;
 
+use embrace_notes::application::editing::CheckpointStore;
 use embrace_notes::infrastructure::filesystem::Notebook;
 
 #[test]
@@ -50,4 +51,25 @@ fn moving_a_note_rebases_both_directions_and_preserves_occupied_paths() {
         fs::read_to_string(root.join("personal/Ideas.md")).unwrap(),
         "Other"
     );
+}
+
+#[test]
+fn local_history_survives_restart_and_loading_alone_never_restores() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = Path::new("Ideas.md");
+    let book = Notebook::open(dir.path()).unwrap();
+    let mut file = book.note("Ideas.md", true).unwrap();
+    file.replace(&["Original".into()]).unwrap();
+    assert!(book.history(path).unwrap().is_empty());
+    file.replace(&["Second".into()]).unwrap();
+    file.replace(&["Current".into()]).unwrap();
+    let reopened = Notebook::open(dir.path()).unwrap();
+    let history = reopened.history(path).unwrap();
+    assert_eq!(history.len(), 2);
+    assert_eq!(history[1].text, "Original");
+    assert_eq!(
+        fs::read_to_string(dir.path().join(path)).unwrap(),
+        "Current"
+    );
+    assert!(reopened.history(Path::new("../Ideas.md")).is_err());
 }

@@ -49,6 +49,7 @@ Para crear tu primera nota, pulsá `n`, escribí `Ideas` y confirmá con `Enter`
 | Editor | `Ctrl+L` | Buscar una nota para insertar un enlace |
 | Editor | `Ctrl+O` | Seguir el enlace bajo el cursor |
 | Editor | `F7` | Consultar y abrir las notas que enlazan a la nota actual |
+| Editor | `F9` | Consultar el historial y cargar una versión anterior |
 | Editor | `Ctrl+S` | Mostrar un recordatorio del atajo de guardado |
 | Editor | `Esc` | Volver a la lista o mostrar el aviso de cambios sin guardar |
 | Lista o editor | `F5` | Reintentar el envío de cambios guardados pendientes, sin guardar el borrador |
@@ -60,6 +61,12 @@ La lista muestra las carpetas primero, con `/` al final del nombre. La cabecera 
 Para mover una nota, seleccionala, pulsá `m` y escribí el destino completo, por ejemplo `trabajo/Ideas.md`. La carpeta debe existir y la ruta no puede estar ocupada. Al mover o renombrar, Embrace actualiza los enlaces Markdown relativos hacia y desde las notas afectadas. Son operaciones locales que no guardan borradores ni se envían automáticamente a GitHub.
 
 Las notas nuevas se crean en la carpeta actual al guardar por primera vez. La extensión `.md` se agrega si falta. Si el nombre ya está ocupado, Embrace te pide que elijas otro. Si falla la escritura o detecta que el archivo cambió en disco desde que lo abriste, muestra un error y conserva el borrador en el editor.
+
+### Historial
+
+En una nota sin cambios pendientes, pulsá `F9`. Elegí una versión y pulsá `Enter` para cargarla en el editor. Podés leerla y modificarla sin reemplazar el archivo. Solo `Ctrl+G` confirma la restauración. Para cancelarla, pulsá `Esc` y descartá el borrador.
+
+El historial se consulta por ruta. Incluye las versiones de Git disponibles localmente y copias anteriores del archivo que Embrace conserva en `.embrace-history/` al guardar, incluso sin Git.
 
 ## Búsqueda local
 
