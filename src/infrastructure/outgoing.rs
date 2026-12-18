@@ -122,6 +122,23 @@ impl SavedChanges for Outgoing {
         };
     }
 
+    fn retry(&self) -> bool {
+        let Some(wake) = &self.wake else { return false };
+        let mut progress = self.progress.lock().unwrap();
+        if !matches!(
+            progress.1,
+            SyncStatus::Pending | SyncStatus::Rejected | SyncStatus::AccessDenied
+        ) {
+            return false;
+        }
+        if wake.send(progress.0).is_err() {
+            progress.1 = SyncStatus::QueueError;
+            return false;
+        }
+        progress.1 = SyncStatus::Sending;
+        true
+    }
+
     fn status(&self) -> SyncStatus {
         self.progress.lock().unwrap().1
     }

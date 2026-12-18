@@ -60,6 +60,11 @@ impl Notebook {
         self.outgoing.status()
     }
 
+    /// Retry the durable outgoing queue without reading or saving any editor buffer.
+    pub fn retry_sync(&self) -> bool {
+        self.outgoing.retry()
+    }
+
     pub fn linked_account(&self) -> Option<String> {
         super::github::linked_account(&self.root)
     }

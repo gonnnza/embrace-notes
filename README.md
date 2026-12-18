@@ -45,6 +45,7 @@ Para crear tu primera nota, pulsá `n`, escribí `Ideas` y confirmá con `Enter`
 | Editor | `Ctrl+O` | Seguir el enlace bajo el cursor |
 | Editor | `Ctrl+S` | Mostrar un recordatorio del atajo de guardado |
 | Editor | `Esc` | Volver a la lista o mostrar el aviso de cambios sin guardar |
+| Lista o editor | `F5` | Reintentar el envío de cambios guardados pendientes, sin guardar el borrador |
 | Aviso de cambios | `Esc` / `d` | Seguir editando o descartar y continuar (volver a la lista o abrir la nota enlazada). Ninguna opción guarda. |
 
 La lista muestra las carpetas primero, con `/` al final del nombre. La cabecera indica la ruta desde la carpeta raíz. Para abrir `trabajo/reuniones/Ideas.md`, entrá en `trabajo/`, después en `reuniones/` y elegí `Ideas.md`. Al volver desde el editor seguís en la misma carpeta.
@@ -81,7 +82,7 @@ El [asistente inicial](#primera-vinculación-con-github) prepara la carpeta con 
 | --- | --- |
 | Solo local | No hay un remoto `embrace` configurado o no se pudo registrar el envío. |
 | Guardado local · enviando | El archivo está en disco y se intenta enviar la versión guardada. |
-| Envío pendiente | La entrega no se confirmó. Los cambios se conservan al cerrar y se vuelven a intentar con el siguiente `Ctrl+G`. |
+| Envío pendiente | La entrega no se confirmó. Los cambios se conservan al cerrar. Pulsá `F5` para reintentar sin volver a guardar. |
 | Cambios guardados sincronizados | El envío de los cambios guardados fue confirmado. Un borrador posterior sigue sin guardar. |
 
 Solo se registran las notas guardadas desde Embrace con el remoto configurado. El envío usa una referencia local independiente y apunta a `main` sin forzar ni incluir el área de preparación de Git. La recepción automática y el reintento al reconectar todavía no están conectados a la interfaz.

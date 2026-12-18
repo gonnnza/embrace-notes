@@ -31,6 +31,10 @@ Un trabajador procesa las copias en orden. Crea commits en `refs/embrace/outbox`
 
 Al reabrir, una cola no vacía o una diferencia entre las referencias de envío y confirmación indica pendientes. Si durante el envío se guarda otra versión, la confirmación anterior no marca la nueva como sincronizada. El próximo `Ctrl+G` incluye los pendientes. Esta implementación no hace aún la recepción de DEC-04 ni los reintentos periódicos de DEC-05.
 
+## Reintento manual (RF-12)
+
+`F5` en la lista o en el editor vuelve a solicitar el envío pendiente al mismo trabajador. No crea una copia del editor ni lee el borrador. Si el envío está en curso o ya se confirmó, no se inicia otro.
+
 ## Recuperación
 
 La preparación deja un registro en los metadatos Git locales (`refs/embrace/integration/pending`), no en la rama de notas. La referencia se publica solo cuando el registro está completo y conserva ambas revisiones, el árbol candidato o las rutas conflictivas. Si se interrumpe antes de publicar esa referencia se puede volver a preparar: no se cambió la rama, el índice en disco ni los archivos visibles. Si la referencia ya se publicó, al reabrir se puede recuperar el pendiente sin reemplazarlo por otro.

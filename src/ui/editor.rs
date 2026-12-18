@@ -23,9 +23,9 @@ fn sync_label(status: SyncStatus) -> &'static str {
         SyncStatus::Ready => "Remoto configurado · sin envíos registrados",
         SyncStatus::Sending => "Guardado local · enviando…",
         SyncStatus::Synced => "Cambios guardados sincronizados",
-        SyncStatus::Pending => "Envío pendiente · revisá la conexión y el remoto",
-        SyncStatus::Rejected => "Envío pendiente · revisá los cambios remotos",
-        SyncStatus::AccessDenied => "Envío pendiente · revisá el acceso SSH",
+        SyncStatus::Pending => "Envío pendiente · F5 reintentar",
+        SyncStatus::Rejected => "Envío pendiente · revisá los cambios remotos · F5 reintentar",
+        SyncStatus::AccessDenied => "Envío pendiente · revisá el acceso SSH · F5 reintentar",
         SyncStatus::QueueError => {
             "Solo local · no se pudo registrar el envío, revisá el repositorio"
         }
@@ -37,6 +37,14 @@ fn next_event(status: SyncStatus) -> io::Result<Option<Event>> {
         return Ok(None);
     }
     event::read().map(Some)
+}
+
+fn retry_shortcut(notebook: &Notebook, key: KeyEvent) -> bool {
+    if key.kind == KeyEventKind::Press && key.modifiers.is_empty() && key.code == KeyCode::F(5) {
+        notebook.retry_sync();
+        return true;
+    }
+    false
 }
 
 pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result<()> {
@@ -87,6 +95,10 @@ pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result
             continue;
         };
         if title.is_none() && key.kind == KeyEventKind::Press {
+            if retry_shortcut(&notebook, key) {
+                notice.clear();
+                continue;
+            }
             let field = match (key.code, key.modifiers) {
                 (KeyCode::Char('/'), KeyModifiers::NONE | KeyModifiers::SHIFT) => {
                     Some(SearchField::Title)
@@ -226,6 +238,12 @@ pub(super) fn edit_note(
         let Some(event) = next_event(status)? else {
             continue;
         };
+        if let Event::Key(key) = event
+            && !editor.session.confirming_exit()
+            && retry_shortcut(notebook, key)
+        {
+            continue;
+        }
         if let Event::Key(key) = &event
             && !editor.session.confirming_exit()
             && key.modifiers == KeyModifiers::CONTROL

@@ -176,3 +176,35 @@ fn rejected_push_does_not_overwrite_remote_or_undo_local_save() {
     assert_eq!(bare.refname_to_id("refs/heads/main").unwrap(), changed);
     assert_eq!(fs::read(root.join("Ideas.md")).unwrap(), b"Second");
 }
+
+#[test]
+fn retry_after_reopening_only_pushes_the_saved_snapshot() {
+    let (folder, repo, bare) = fixture();
+    let root = repo.workdir().unwrap();
+    let unavailable = folder.path().join("offline");
+    fs::rename(bare.path(), &unavailable).unwrap();
+    {
+        let book = Notebook::open(root).unwrap();
+        assert!(!book.retry_sync());
+        book.note("Ideas.md", true)
+            .unwrap()
+            .replace(&["Saved".into()])
+            .unwrap();
+        assert_eq!(finished(&book), SyncStatus::Pending);
+    }
+    let book = Notebook::open(root).unwrap();
+    let session = EditorSession::new(book.note("Ideas.md", false).unwrap());
+    let draft = ["Unsaved text".to_string()];
+    let saved = repo.refname_to_id("refs/embrace/outbox").unwrap();
+    assert!(session.is_dirty(&draft));
+    assert!(book.retry_sync());
+    assert_eq!(finished(&book), SyncStatus::Pending);
+    fs::rename(unavailable, bare.path()).unwrap();
+    assert!(book.retry_sync());
+    assert_eq!(finished(&book), SyncStatus::Synced);
+    assert!(!book.retry_sync());
+    assert_eq!(bare.refname_to_id("refs/heads/main").unwrap(), saved);
+    assert_eq!(remote_text(&bare, "Ideas.md"), b"Saved");
+    assert_eq!(fs::read(root.join("Ideas.md")).unwrap(), b"Saved");
+    assert!(session.is_dirty(&draft));
+}
