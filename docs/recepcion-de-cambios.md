@@ -4,7 +4,7 @@
 
 ## Decisión
 
-Embrace busca cambios de GitHub **en segundo plano al abrirse y periódicamente mientras esté abierto**. Al recuperar la conexión, vuelve a intentar la recepción sin intervención de la persona usuaria. Si no hay un aviso de reconexión disponible, la siguiente consulta periódica retoma el flujo. La descarga y la preparación de la integración siguen DEC-03. Las consultas no bloquean el editor y no se solapan con otras operaciones Git.
+Embrace busca cambios de GitHub **en segundo plano al abrirse y periódicamente mientras esté abierto**. Al recuperar la conexión, vuelve a intentar la recepción sin intervención de la persona usuaria. Si no hay un aviso de reconexión disponible, la siguiente consulta periódica retoma el flujo. La descarga y la preparación de la integración siguen [DEC-03](integracion-git-y-recuperacion.md). Las consultas no bloquean el editor y no se solapan con otras operaciones Git.
 
 Recibir cambios no guarda borradores ni sustituye a `Ctrl+G`. Esta decisión automatiza la **recepción**. [DEC-05](reintento-automatico.md) define, por separado, cuándo reintentar automáticamente los **envíos** pendientes.
 

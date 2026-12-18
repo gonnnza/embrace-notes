@@ -11,6 +11,7 @@ La [arquitectura propuesta](arquitectura.md) describe cómo se implementarían e
 - **Uso:** personal y diario. No se requiere colaboración para la primera versión.
 - **Interfaz:** CLI en Rust con un navegador interactivo de notas inspirado en Obsidian y Notion. La inspiración se refiere a la navegación descrita abajo; no implica paridad con esas aplicaciones.
 - **Repositorio central:** GitHub. La aplicación debe permitir trabajar sin conexión y enviar los cambios guardados al repositorio.
+- **Autenticación y recuperación:** la primera integración usa SSH con el agente del sistema, sin guardar credenciales en Embrace. Tras una interrupción al aplicar cambios, solo se continúa después de verificar que es seguro y recibir confirmación; ver [DEC-03](integracion-git-y-recuperacion.md).
 - **Formato de notas y enlaces:** un archivo Markdown (`.md`) por nota. Los enlaces usan Markdown estándar con rutas relativas a la carpeta de la nota de origen, por ejemplo `[Ideas](trabajo/Ideas.md)`. La identidad interna y la actualización de rutas se tratan en [DEC-02](formato-de-notas-y-enlaces.md).
 - **Estructura del código:** un solo proyecto Cargo, organizado por capas en `src/` y por funcionalidad dentro de cada capa. El [árbol de referencia](arquitectura.md#21-estructura-de-carpetas-confirmada) no obliga a crear módulos vacíos.
 

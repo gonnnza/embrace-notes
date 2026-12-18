@@ -6,7 +6,7 @@ Embrace Notes es un editor de notas Markdown para la terminal, escrito en Rust. 
 
 ## Primeros pasos
 
-La plataforma inicial es **Linux x86_64**. Para compilar necesitás [Rust estable y Cargo](https://www.rust-lang.org/tools/install). La primera compilación puede necesitar conexión para descargar dependencias.
+La plataforma inicial es **Linux x86_64**. Para compilar necesitás [Rust estable y Cargo](https://www.rust-lang.org/tools/install), un compilador de C y `make`. La primera compilación puede necesitar conexión para descargar dependencias.
 
 Desde la raíz del proyecto, creá una carpeta de prueba y abrila en el editor:
 
@@ -38,11 +38,11 @@ La extensión `.md` se agrega si falta. El archivo se crea al guardar por primer
 
 El editor permite crear, abrir y modificar notas Markdown en UTF-8. La lista muestra los archivos `.md` de la carpeta elegida. La navegación por subcarpetas, la búsqueda y el seguimiento de enlaces están [planificados](docs/requisitos-funcionales.md).
 
-**El guardado es local.** La interfaz todavía no envía ni recibe notas de GitHub.
+**El guardado es local.** La interfaz todavía no envía ni recibe notas de GitHub. La integración Git en desarrollo puede preparar cambios y conservar las dos versiones de un conflicto sin modificar los archivos visibles.
 
 ## Desarrollo
 
-El proyecto usa [Ratatui](https://ratatui.rs/) para la interfaz, [Crossterm](https://docs.rs/crossterm/) para los eventos de terminal y [ratatui-textarea](https://docs.rs/ratatui-textarea/) para la edición.
+El proyecto usa [Ratatui](https://ratatui.rs/) para la interfaz, [Crossterm](https://docs.rs/crossterm/) para los eventos de terminal y [ratatui-textarea](https://docs.rs/ratatui-textarea/) para la edición. La integración Git usa [git2](https://docs.rs/git2/) con `libgit2` incluida.
 
 El código se organiza por capas y, dentro de cada una, por funcionalidad:
 
@@ -51,8 +51,8 @@ El código se organiza por capas y, dentro de cada una, por funcionalidad:
 | [`src/ui/`](src/ui/) | Lista de notas, editor, atajos y avisos |
 | [`src/application/`](src/application/) | Sesión de edición, guardado y confirmación de salida |
 | [`src/domain/`](src/domain/) | Reglas de las notas y los borradores |
-| [`src/infrastructure/`](src/infrastructure/) | Archivos locales |
-| [`tests/`](tests/) | Pruebas de sesión y del almacenamiento local |
+| [`src/infrastructure/`](src/infrastructure/) | Archivos locales e integración Git |
+| [`tests/`](tests/) | Pruebas de sesión y de integración con repositorios locales temporales |
 
 Para verificar el proyecto:
 
@@ -69,5 +69,6 @@ cargo test
 - [Arquitectura](docs/arquitectura.md)
 - [Terminal y editor](docs/terminal-y-editor.md)
 - [Formato de notas y enlaces](docs/formato-de-notas-y-enlaces.md)
+- [Integración Git y recuperación ante interrupciones](docs/integracion-git-y-recuperacion.md)
 - [Recepción de cambios](docs/recepcion-de-cambios.md) y [reintentos de envío](docs/reintento-automatico.md)
 - [Tareas en GitHub](https://github.com/gonnnza/embrace-notes/issues)

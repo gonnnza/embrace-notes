@@ -1,0 +1,49 @@
+# DEC-03: integración Git y recuperación ante interrupciones
+
+**Estado:** preparación local implementada con `git2`. SSH con agente validado contra el remoto y recuperación con confirmación acordada; transporte y aplicación pendientes. [Issue DEC-03](https://github.com/gonnnza/embrace-notes/issues/3).
+
+## Recomendación
+
+Usar **una biblioteca Git embebida** sobre una copia local dedicada al repositorio de notas para que el binario no necesite el ejecutable `git`. La preparación local usa `git2` con `libgit2` incluida. Se recomienda un repositorio privado en GitHub.
+
+**Autenticación inicial confirmada:** SSH con una clave ya cargada en el agente del sistema. Embrace no guarda tokens, contraseñas ni claves privadas, y no desactiva la verificación de la identidad del servidor. Si el agente o la clave no están disponibles, informa el problema y conserva los cambios pendientes. El editor y el guardado local siguen funcionando sin red. HTTPS queda fuera de esta primera integración.
+
+| Alternativa | Evaluación |
+| --- | --- |
+| Git del sistema | Reutiliza credenciales y herramientas conocidas, pero requiere una instalación previa. |
+| Biblioteca Git embebida | Permite distribuir el binario sin exigir el ejecutable. La autenticación SSH con agente se validó con `git2`; quedan empaquetado y diagnóstico en un Linux limpio. |
+| API de GitHub como integración principal | No sustituye el historial ni la recuperación local y añade gestión de credenciales. No recomendada para el flujo sin conexión. |
+
+## Flujo normal
+
+1. **Guardar antes de sincronizar.** Solo `Ctrl+G` guarda el borrador en disco. Se confirma el resultado local sin esperar a GitHub. Si Git falla después, la nota guardada queda en disco.
+2. **Registrar cambios propios.** Serializar las operaciones Git y preparar solo archivos de operaciones guardadas de Embrace, no todos los archivos del repositorio ni el búfer. Si hay cambios externos o un área de preparación que no puede atribuir a Embrace, no mezclarlos automáticamente en un commit. El reintento manual no guarda borradores.
+3. **Enviar sin forzar.** Si el remoto rechaza el envío o no responde, mantener los commits locales y el estado pendiente. Un rechazo por divergencia no implica por sí solo que exista un conflicto de contenido.
+4. **Descargar antes de aplicar.** Separar `fetch` de la integración. Si el avance es lineal, preparar el árbol del commit entrante. Si hay divergencia, calcular la integración en un índice en memoria, fuera del índice y los archivos visibles. Si hay conflicto, conservar las revisiones local y remota y registrar las rutas afectadas. Aplicar es un paso separado: antes se debe validar que la rama y los archivos sigan en el estado esperado y que no se pise ningún borrador ni cambio local externo. Una resolución editada se guarda solo con `Ctrl+G`.
+
+La recepción automática se define en [DEC-04](recepcion-de-cambios.md) y el reintento automático de **envíos** pendientes tras fallos transitorios en [DEC-05](reintento-automatico.md).
+
+## Recuperación
+
+La preparación deja un registro en los metadatos Git locales (`refs/embrace/integration/pending`), no en la rama de notas. La referencia se publica solo cuando el registro está completo y conserva ambas revisiones, el árbol candidato o las rutas conflictivas. Si se interrumpe antes de publicar esa referencia se puede volver a preparar: no se cambió la rama, el índice en disco ni los archivos visibles. Si la referencia ya se publicó, al reabrir se puede recuperar el pendiente sin reemplazarlo por otro.
+
+La aplicación final todavía no está implementada. Aplicar cambios a varios archivos **no es una operación atómica**. Se acordó registrar el progreso y, al reabrir, verificar qué archivos se llegaron a modificar y mostrar el pendiente. **Solo se puede continuar si es seguro y la persona confirma.** Si no se puede demostrar que continuar preserve los cambios, Embrace se detiene, conserva ambas versiones e indica qué necesita revisión. No hace un reset destructivo ni sobrescribe cambios posteriores a la interrupción.
+
+| Interrupción | Resultado esperado al volver |
+| --- | --- |
+| Después de guardar localmente, antes de registrar el cambio | La nota guardada sigue en disco. Se muestra como pendiente si Embrace puede atribuir el cambio a la operación; si no, se informa que necesita revisión, sin incluirlo automáticamente en un envío. |
+| Después de crear el commit, antes de confirmar el envío | Se conserva el commit. Al recuperar acceso, se compara con el remoto para saber si llegó antes de volver a intentar. |
+| Durante la preparación de una integración | La copia visible no cambia. Se pueden inspeccionar o volver a preparar los cambios desde las revisiones conservadas. |
+| Durante la aplicación en la copia visible | Se contrastan las rutas y revisiones con el registro. Si no hay evidencia suficiente para continuar sin pérdida, se conservan las versiones y se informa qué necesita revisión; no se reemplazan archivos automáticamente. |
+
+## Validación antes de cerrar la decisión
+
+Probar con notas ficticias, dos copias y un remoto Git local temporal: guardado seguido de un fallo de envío, commit cuyo envío no pudo confirmarse, divergencia compatible, conflicto real y recuperación en cada fase. Para la autenticación, comprobar el acceso a un remoto SSH de prueba sin el ejecutable `git`, y comprobar también qué ocurre sin agente o con una clave de prueba no autorizada. En la recuperación, verificar que no haya continuación automática y que no se ofrezca continuar si hay archivos modificados que no se pueden preservar. El reintento no debe guardar borradores; la CLI debe distinguir red, acceso y conflicto cuando hay evidencia, sin adivinar en casos ambiguos.
+
+### Resultado de la validación SSH
+
+Se validó el acceso con `git2` 0.21 (características `ssh` y `vendored-libgit2`) y `git` ausente del `PATH`:
+
+- Con una clave autorizada cargada en un `ssh-agent` temporal, `Cred::ssh_key_from_agent("git")` completó un `fetch` de `refs/heads/main` desde el remoto actual del proyecto y la identidad del servidor se verificó contra `known_hosts`. Sin `known_hosts`, falló con error de certificado.
+- Sin agente o con una clave de prueba no autorizada, un callback que siempre devuelve `Cred::ssh_key_from_agent` vuelve a pedir credenciales indefinidamente (no terminó en 10 s). El futuro transporte debe limitar los intentos o comprobar la disponibilidad del agente y convertir el fallo en un error de acceso, sin bloquear ni perder los cambios pendientes. Al cortar tras el primer intento fallido, el `fetch` terminó con error controlado.
+- No se probó `push` para no modificar el remoto; el envío queda para su implementación.
