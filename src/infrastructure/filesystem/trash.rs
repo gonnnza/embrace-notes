@@ -115,12 +115,13 @@ fn ensure_directory(path: &Path) -> io::Result<()> {
 }
 
 fn valid_original(path: &Path) -> bool {
-    path.file_name()
-        .and_then(|s| s.to_str())
-        .is_some_and(valid_name)
-        && path.parent().is_some_and(|parent| {
-            parent.components().all(|part| {
-            matches!(part, Component::Normal(name) if name.to_str().is_some_and(valid_folder))
-        })
-        })
+    let Some(parent) = path.parent() else {
+        return false;
+    };
+    let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+        return false;
+    };
+    valid_name(name) && parent.components().all(|part| {
+        matches!(part, Component::Normal(name) if name.to_str().is_some_and(valid_folder))
+    })
 }
