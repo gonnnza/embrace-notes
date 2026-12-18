@@ -11,7 +11,7 @@ La [arquitectura propuesta](arquitectura.md) describe cómo se implementarían e
 - **Uso:** personal y diario. No se requiere colaboración para la primera versión.
 - **Interfaz:** aplicación gráfica de escritorio en Rust inspirada en Notion. La ventana reemplaza la terminal e integra barra lateral, páginas, edición y vista previa Markdown. Se mantiene el guardado manual. Ver [DEC-01](terminal-y-editor.md).
 - **Repositorio central:** GitHub. La aplicación debe permitir trabajar sin conexión y enviar los cambios guardados al repositorio.
-- **Autenticación y recuperación:** la primera integración usa SSH con el agente del sistema, sin guardar credenciales en Embrace. Tras una interrupción al aplicar cambios, solo se continúa después de verificar que es seguro y recibir confirmación; ver [DEC-03](integracion-git-y-recuperacion.md).
+- **Autenticación y recuperación:** las nuevas vinculaciones usan la sesión de GitHub CLI y HTTPS. Se conserva la compatibilidad con SSH. Tras una interrupción al aplicar cambios, solo se continúa después de verificar que es seguro y recibir confirmación; ver [DEC-03](integracion-git-y-recuperacion.md).
 - **Formato de notas y enlaces:** un archivo Markdown (`.md`) por nota. Los enlaces usan Markdown estándar con rutas relativas a la carpeta de la nota de origen, por ejemplo `[Ideas](trabajo/Ideas.md)`. La identidad interna y la actualización de rutas se tratan en [DEC-02](formato-de-notas-y-enlaces.md).
 - **Estructura del código:** un solo proyecto Cargo, organizado por capas en `src/` y por funcionalidad dentro de cada capa. El [árbol de referencia](arquitectura.md#21-estructura-de-carpetas-confirmada) no obliga a crear módulos vacíos.
 - **Vista de grafo:** no se incluye en la primera versión. [DEC-07](vista-de-grafo.md) describe cuándo reconsiderarla.
@@ -37,7 +37,7 @@ Las cuatro funciones son obligatorias:
 - Navegar, leer, buscar, editar y guardar localmente no requieren conexión a Internet.
 - Si se intenta cambiar de nota o salir con cambios sin guardar, la aplicación ofrece volver a la edición o descartarlos explícitamente.
 - La configuración del repositorio se conserva entre sesiones. Se puede reintentar el envío manualmente sin volver a guardar una nota.
-- **Primer inicio (`RF-10`):** es obligatorio identificar la cuenta mediante el agente SSH y verificar el acceso de escritura al repositorio de GitHub antes de abrir cada carpeta por primera vez. Se puede salir, pero no omitir el asistente. El usuario y el remoto `embrace` se recuerdan en la configuración Git local sin guardar credenciales. Con la carpeta ya vinculada, se puede volver a abrir sin red (`RF-07`).
+- **Primer inicio (`RF-10`):** la vinculación es obligatoria. «Identificar cuenta» reutiliza la sesión de `gh` o abre el navegador para autorizarla. Para una carpeta sin remoto `embrace`, se crea o reutiliza automáticamente el repositorio privado `EmbraceNotes` de la cuenta. La configuración Git local recuerda el usuario y el remoto, sin incluir credenciales en las notas. Se puede reabrir la carpeta sin conexión.
 - Si un envío queda pendiente por falta de conexión u otro fallo transitorio comprobado, Embrace lo reintenta automáticamente en segundo plano al reconectar. No insiste ante errores de acceso, divergencia, conflictos o fallos sin causa identificada. Ningún reintento guarda el borrador; ver [DEC-05](reintento-automatico.md).
 - La aplicación puede recibir cambios desde GitHub sin perder el texto que se está editando. Si hay un conflicto, conserva ambas versiones e indica qué notas están afectadas.
 - La recepción desde GitHub es automática al abrir Embrace y periódicamente mientras está abierto, sin bloquear el editor. Si el cambio afecta un borrador, se conserva el texto y se pospone la aplicación; ver [DEC-04](recepcion-de-cambios.md).
@@ -66,7 +66,6 @@ Se había planteado guardar automáticamente al cambiar de nota y luego usar `Ct
 ## Propuestas por validar
 
 - **Identidad de notas:** evaluar un identificador interno estable y cómo usarlo para actualizar los enlaces al mover notas o carpetas; ver [DEC-02](formato-de-notas-y-enlaces.md).
-- **GitHub:** se recomienda un repositorio privado para las notas. La aplicación usa `git2` y no almacena un token propio.
 - **Estándares de desarrollo:** usar `rustfmt` y `clippy`, probar los flujos principales y mostrar errores que indiquen qué pasó y cómo seguir.
 
 ## Preguntas abiertas

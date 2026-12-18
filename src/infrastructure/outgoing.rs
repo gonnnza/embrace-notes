@@ -47,7 +47,7 @@ impl Outgoing {
             worker: None,
         };
         if super::github::setup_state(root) == super::github::Setup::Configured
-            && let Ok(repo) = Repository::open(root)
+            && let Ok(repo) = super::github::open_for_sync(root)
             && repo.workdir() == Some(root)
         {
             outgoing.queue = repo.path().join("embrace-outgoing");
@@ -335,7 +335,7 @@ fn fetch_tip(repo: &Repository) -> Result<Option<Oid>, git2::Error> {
     let mut remote = repo.remote_anonymous(url)?;
     let mut options = FetchOptions::new();
     options
-        .remote_callbacks(super::github::agent_callbacks())
+        .remote_callbacks(super::github::callbacks())
         .download_tags(git2::AutotagOption::None)
         .update_fetchhead(false);
     remote.fetch(
@@ -442,7 +442,7 @@ fn push(repo: &Repository) -> Result<(), git2::Error> {
     }
     let mut rejected = false;
     {
-        let mut callbacks = super::github::agent_callbacks();
+        let mut callbacks = super::github::callbacks();
         callbacks.push_update_reference(|name, status| {
             rejected |= name != DESTINATION || status.is_some();
             Ok(())

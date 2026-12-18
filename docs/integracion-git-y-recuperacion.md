@@ -6,13 +6,15 @@
 
 Usar **una biblioteca Git embebida** sobre una copia local dedicada al repositorio de notas para que el binario no necesite el ejecutable `git`. La preparación local usa `git2` con `libgit2` incluida. Se recomienda un repositorio privado en GitHub.
 
-**Autenticación inicial confirmada:** SSH con una clave ya cargada en el agente del sistema. Embrace no guarda tokens, contraseñas ni claves privadas, y no desactiva la verificación de la identidad del servidor. Si el agente o la clave no están disponibles, informa el problema y conserva los cambios pendientes. El editor y el guardado local siguen funcionando sin red. HTTPS queda fuera de esta primera integración.
+**Autenticación inicial:** GitHub CLI (`gh`) gestiona la sesión. Si hace falta autorizarla, la ventana muestra el código temporal y abre `https://github.com/login/device`. La API de GitHub permite comprobar o crear `EmbraceNotes` privado. El adaptador Git obtiene de `gh` la credencial HTTPS en memoria para `github.com`, sin escribirla en la URL ni en la configuración de notas. Los remotos SSH existentes conservan el agente del sistema. Tras vincular la carpeta, el editor y el guardado local siguen funcionando sin red.
 
 | Alternativa | Evaluación |
 | --- | --- |
 | Git del sistema | Reutiliza credenciales y herramientas conocidas, pero requiere una instalación previa. |
 | Biblioteca Git embebida | Permite distribuir el binario sin exigir el ejecutable. La autenticación SSH con agente se validó con `git2`; quedan empaquetado y diagnóstico en un Linux limpio. |
 | API de GitHub como integración principal | No sustituye el historial ni la recuperación local y añade gestión de credenciales. No recomendada para el flujo sin conexión. |
+
+**Reglas de URL de Git:** si una regla global `insteadOf` convierte el remoto HTTPS de Embrace en SSH para el mismo propietario y repositorio de GitHub, Embrace usa HTTPS con la configuración local de esa carpeta. No modifica la configuración global. Si cambia el destino o se define otra URL de envío, la vinculación se detiene.
 
 ## Flujo normal
 

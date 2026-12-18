@@ -1,6 +1,6 @@
 # Embrace Notes
 
-Embrace Notes es un editor gráfico de notas Markdown para escritorio, escrito en Rust. La vinculación inicial con GitHub es obligatoria para cada carpeta. Después podés trabajar sin conexión sobre tus archivos `.md` locales.
+Embrace Notes es un editor gráfico de notas Markdown para escritorio, escrito en Rust. Vinculá tu carpeta con GitHub al empezar y después trabajá sobre archivos `.md` locales, incluso sin conexión.
 
 **Solo `Ctrl+G` guarda el texto del editor.** Podés escribir, pegar texto y deshacer cambios sin modificar el archivo original hasta que decidas guardar.
 
@@ -18,11 +18,11 @@ Sin argumentos, Embrace abre `~/Documentos/EmbraceNotes` y crea la carpeta si no
 
 ### Primera vinculación con GitHub
 
-La primera vez que abras una carpeta sin configurar, necesitás conexión para vincular tu cuenta y el repositorio de notas. Hasta completar la vinculación, el editor y la navegación permanecen bloqueados. Podés salir del asistente cerrando la aplicación.
+La primera vinculación de cada carpeta es obligatoria. Para la conexión automática necesitás internet y [GitHub CLI](https://cli.github.com/) (`gh`) instalado y disponible en el `PATH` de la aplicación.
 
-1. Cargá en el agente SSH una clave autorizada en GitHub. La identidad de `github.com` debe estar verificada en `~/.ssh/known_hosts`.
-2. Elegí **Identificar cuenta** en la pantalla inicial. Comprobá el usuario que muestra el asistente.
-3. Escribí el nombre de un repositorio de GitHub existente, por ejemplo `mis-notas`, o `propietario/repositorio`. Pulsá `Enter` para verificar el acceso y vincularlo. Para una carpeta nueva usá un repositorio vacío, sin README inicial.
+1. Pulsá **Identificar cuenta**. Si GitHub CLI ya tiene una sesión activa en `github.com`, Embrace usa esa cuenta.
+2. Si necesitás iniciar sesión, Embrace abre GitHub en el navegador. Copiá el código temporal que aparece en la ventana, ingresalo en GitHub y autorizá GitHub CLI.
+3. Embrace crea automáticamente el repositorio privado `EmbraceNotes` en tu cuenta o reutiliza el existente si es privado, compatible y tenés acceso de escritura. Cuando termina la verificación se abre el editor.
 
 Embrace guarda el nombre de usuario y el remoto `embrace` en la configuración Git local de esa carpeta. Al volver a abrirla muestra la vinculación sin pedir acceso a la red. No solicita contraseñas ni tokens. Vincular no envía las notas existentes.
 
@@ -97,7 +97,7 @@ El editor permite recorrer carpetas y subcarpetas y crear, buscar, enlazar y mod
 
 Con un repositorio de notas configurado, `Ctrl+G` guarda primero en disco y después intenta enviar los cambios pendientes en segundo plano. El editor sigue disponible mientras se realiza el envío. La carpeta de notas debe ser la raíz de un repositorio Git con un remoto llamado **`embrace`**. Un remoto `origin` por sí solo no activa el envío.
 
-El [asistente inicial](#primera-vinculación-con-github) prepara la carpeta con `git2`. Si el repositorio ya tiene contenido en `main`, abrí una copia local actualizada de esa rama. Por ejemplo, podés clonarlo antes con `git clone --branch main git@github.com:USUARIO/REPOSITORIO.git /ruta/nueva` y abrir esa carpeta con Embrace para vincularla. El asistente no fusiona historiales ni reemplaza archivos.
+El [asistente inicial](#primera-vinculación-con-github) prepara la carpeta con `git2`. Si el repositorio ya tiene contenido en `main`, usá una carpeta vacía para recibir las notas o una copia local actualizada de esa rama. El asistente no fusiona historiales ni reemplaza archivos.
 
 | Estado de los guardados | Significado |
 | --- | --- |
@@ -106,7 +106,7 @@ El [asistente inicial](#primera-vinculación-con-github) prepara la carpeta con 
 | Envío pendiente | La entrega no se confirmó. Los cambios se conservan al cerrar. Pulsá `F5` para reintentar sin volver a guardar. |
 | Envío rechazado | El remoto rechazó el envío. Una divergencia no implica necesariamente un conflicto de contenido. |
 | Fallo de conexión | Revisá la red. Embrace reintenta con esperas crecientes, de 15 segundos a 5 minutos. |
-| Acceso SSH | Revisá la clave cargada en el agente, el servidor y los permisos del repositorio antes de reintentar. |
+| Acceso a GitHub | Revisá la sesión con `gh auth status` y los permisos del repositorio. Para remotos SSH anteriores, revisá la clave del agente. |
 | Conflicto | El envío está en pausa. Las dos versiones se conservan incluso después de cerrar. |
 | Cambios guardados sincronizados | El envío de los cambios guardados fue confirmado. Un borrador posterior sigue sin guardar. |
 

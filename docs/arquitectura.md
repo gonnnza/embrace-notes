@@ -6,7 +6,7 @@
 
 ## 1. Enfoque
 
-Embrace es una aplicación gráfica de escritorio en Rust. Antes de abrir el espacio de trabajo, la aplicación comprueba la vinculación local con GitHub. La primera vinculación requiere red; después las operaciones diarias leen y escriben en una copia local sin exigir conexión. La interfaz separa tres estados: **edición sin guardar**, **guardado local con sincronización pendiente** y **sincronizado**.
+Embrace es una aplicación gráfica de escritorio en Rust. La primera vinculación con GitHub es obligatoria; después se trabaja sobre una copia local sin exigir conexión. La interfaz separa tres estados: **edición sin guardar**, **guardado local con sincronización pendiente** y **sincronizado**.
 
 ```text
 Interfaz gráfica: navegador, editor, búsqueda y estado
@@ -65,7 +65,7 @@ La base actual de Cargo separa la interfaz (`ui/editor.rs`), la sesión de edici
 
 Por ejemplo, para `RF-06` y `RF-08`, la interfaz detecta `Ctrl+G`, la aplicación coordina el guardado y la infraestructura escribe en disco. Solo después de una escritura local exitosa se solicita el envío; ni la terminal ni Git guardan el borrador por su cuenta.
 
-La interfaz usa `eframe` y `egui` en Rust. El envío en segundo plano utiliza `git2` con `libgit2` incluida y SSH con agente; ver [integración y recuperación](integracion-git-y-recuperacion.md).
+La interfaz usa `eframe` y `egui` en Rust. La vinculación automática usa GitHub CLI en segundo plano. `git2` con `libgit2` incluida sincroniza por HTTPS o SSH; ver [integración y recuperación](integracion-git-y-recuperacion.md).
 
 ## 3. Modelo de datos y enlaces
 

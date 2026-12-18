@@ -17,7 +17,9 @@ pub(super) fn label(status: &SyncStatus) -> String {
         SyncStatus::Synced => "Cambios guardados sincronizados",
         SyncStatus::Pending => "Sincronización pendiente · revisá el remoto · F5 para reintentar",
         SyncStatus::Rejected => "Envío rechazado · revisá el remoto · F5 para reintentar",
-        SyncStatus::AccessDenied => "Envío pendiente · revisá el acceso SSH · F5 para reintentar",
+        SyncStatus::AccessDenied => {
+            "Envío pendiente · revisá el acceso a GitHub · F5 para reintentar"
+        }
         SyncStatus::Conflicted(paths) => {
             return format!("Conflictos: {} · F6 para resolver", paths.join(", "));
         }
@@ -34,9 +36,11 @@ type Job<T> = Receiver<Result<T, &'static str>>;
 pub enum Setup {
     #[default]
     Start,
-    Authenticating(Job<String>),
-    Repository(String, String),
-    Verifying(github::Link, Job<Option<git2::Oid>>),
+    Connecting {
+        result: Job<(github::Link, Option<git2::Oid>)>,
+        updates: Receiver<github::Progress>,
+        progress: Option<github::Progress>,
+    },
     Invalid,
 }
 
@@ -149,45 +153,73 @@ impl Setup {
         let enter = ui.input(|i| i.key_pressed(Key::Enter));
         match self {
             Setup::Start => {
-                ui.label("Identificá tu cuenta con el agente SSH del sistema. No ingreses contraseñas ni tokens.");
+                ui.label("Usaremos tu sesión de GitHub o abriremos el navegador para iniciar sesión. Embrace creará o usará tu repositorio privado EmbraceNotes.");
                 if primary(ui, "Identificar cuenta") || enter {
-                    *self = Setup::Authenticating(background(github::authenticate));
+                    let root = root.to_owned();
+                    let (tx, updates) = mpsc::channel();
+                    let result = background(move || {
+                        github::connect(&root, |step| {
+                            let _ = tx.send(step);
+                        })
+                    });
+                    *self = Setup::Connecting {
+                        result,
+                        updates,
+                        progress: None,
+                    };
+                    ui.ctx().request_repaint();
                 }
             }
-            Setup::Authenticating(rx) => match poll(ui, rx) {
-                Ok(Some(login)) => {
-                    *self =
-                        Setup::Repository(login, github::configured_path(root).unwrap_or_default())
+            Setup::Connecting {
+                result,
+                updates,
+                progress,
+            } => {
+                const DEVICE_URL: &str = "https://github.com/login/device";
+                for update in updates.try_iter() {
+                    if matches!(update, github::Progress::DeviceCode(_)) {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(DEVICE_URL));
+                    }
+                    *progress = Some(update);
                 }
-                Err(e) => {
-                    *self = Setup::Start;
-                    return Err(e);
+                match progress {
+                    Some(github::Progress::DeviceCode(code)) => {
+                        ui.label("Ingresá este código en GitHub y autorizá la conexión:");
+                        ui.horizontal(|ui| {
+                            ui.heading(code.as_str());
+                            if ui.button("Copiar código").clicked() {
+                                ui.ctx().copy_text(code.clone());
+                            }
+                            ui.hyperlink_to("Abrir GitHub", DEVICE_URL);
+                        });
+                    }
+                    Some(github::Progress::Repository(path)) => {
+                        ui.label(format!("Conectando con {path}…"));
+                    }
+                    None => {
+                        ui.label("Identificando tu cuenta de GitHub…");
+                    }
                 }
-                _ => (),
-            },
-            Setup::Repository(login, input) => {
-                ui.label(format!("@{login}   ·   Rama main"));
-                ui.add(TextEdit::singleline(input).hint_text("propietario/repositorio"));
-                if primary(ui, "Verificar y vincular") || enter {
-                    let link = github::Link::new(login, input).map_err(io::Error::other)?;
-                    let check = link.clone();
-                    *self = Setup::Verifying(link, background(move || check.verify()));
-                }
-            }
-            Setup::Verifying(link, rx) => {
-                let result = poll(ui, rx);
-                if matches!(result, Ok(None)) {
+                let completed = poll(ui, result);
+                if matches!(completed, Ok(None)) {
                     return Ok(false);
                 }
-                let link = link.clone();
                 *self = Setup::Start;
-                if let Some(tip) = result? {
+                if let Some((link, tip)) = completed? {
                     link.save(root, tip).map_err(io::Error::other)?;
+                    if github::setup_state(root) != github::Setup::Configured
+                        || github::linked_account(root).is_none()
+                    {
+                        *self = Setup::Invalid;
+                        return Err(io::Error::other(
+                            "GitHub autorizó la cuenta, pero la configuración Git local no coincide con la vinculación. Revisá el remoto embrace y las reglas insteadOf.",
+                        ));
+                    }
                     return Ok(true);
                 }
             }
             Setup::Invalid => {
-                ui.label("Revisá la configuración Git local. El remoto embrace debe apuntar a un repositorio de GitHub por SSH.");
+                ui.label("Revisá la configuración Git local. El remoto embrace debe apuntar a un repositorio de GitHub por HTTPS o SSH.");
                 return Ok(primary(ui, "Volver a comprobar"));
             }
         }

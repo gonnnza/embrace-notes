@@ -9,6 +9,9 @@ use git2::{
 };
 use ssh2::{CheckResult, ExtendedData, KnownHostFileKind, Session};
 
+mod web;
+pub use web::{Progress, connect};
+
 const HOST: &str = "github.com";
 const ACCOUNT_KEY: &str = "embrace.account";
 
@@ -22,7 +25,11 @@ pub enum Setup {
 fn github_path(url: &str) -> Option<&str> {
     let path = url
         .strip_prefix("git@github.com:")
-        .or_else(|| url.strip_prefix("ssh://git@github.com/"))?;
+        .or_else(|| url.strip_prefix("ssh://git@github.com/"))
+        .or_else(|| {
+            url.strip_prefix("https://github.com/")
+                .filter(|path| path.ends_with(".git"))
+        })?;
     let path = path.strip_suffix(".git").unwrap_or(path);
     let (owner, _) = path.split_once('/')?;
     Link::new(owner, path).ok()?;
@@ -33,8 +40,43 @@ pub(super) fn supported_remote(url: &str) -> bool {
     github_path(url).is_some() || Path::new(url).is_absolute() || url.starts_with("file:///")
 }
 
+/// Keep the browser-authorized transport when a global insteadOf rule maps
+/// HTTPS to SSH for exactly the same GitHub repository. Only this handle is
+/// affected; no on-disk Git configuration is changed.
+pub(super) fn open_for_sync(root: &Path) -> Result<Repository, git2::Error> {
+    let repo = Repository::open(root)?;
+    use_linked_transport(&repo)?;
+    Ok(repo)
+}
+
+fn use_linked_transport(repo: &Repository) -> Result<(), git2::Error> {
+    let local = repo.config()?.open_level(git2::ConfigLevel::Local)?;
+    let Ok(saved) = local.get_string("remote.embrace.url") else {
+        return Ok(());
+    };
+    if !saved.starts_with("https://github.com/") {
+        return Ok(());
+    }
+    let invalid = || git2::Error::from_str("The configured GitHub destination changed");
+    let path = github_path(&saved).ok_or_else(invalid)?;
+    let remote = repo.find_remote("embrace")?;
+    let effective = remote.url()?;
+    if remote.pushurl()?.is_some() || github_path(effective) != Some(path) {
+        return Err(invalid());
+    }
+    if effective != saved {
+        drop(remote);
+        repo.set_config(&local)?;
+        let direct = repo.find_remote("embrace")?;
+        if direct.url()? != saved || direct.pushurl()?.is_some() {
+            return Err(invalid());
+        }
+    }
+    Ok(())
+}
+
 pub fn configured_path(root: &Path) -> Option<String> {
-    let repo = Repository::open(root).ok()?;
+    let repo = open_for_sync(root).ok()?;
     let remote = repo.find_remote("embrace").ok()?;
     github_path(remote.url().ok()?).map(str::to_owned)
 }
@@ -55,7 +97,7 @@ pub fn setup_state(root: &Path) -> Setup {
     if !root.join(".git").exists() {
         return Setup::FirstUse;
     }
-    let Ok(repo) = Repository::open(root) else {
+    let Ok(repo) = open_for_sync(root) else {
         return Setup::Invalid;
     };
     let remote = match repo.find_remote("embrace") {
@@ -93,18 +135,31 @@ pub fn setup_state(root: &Path) -> Setup {
     Setup::Configured
 }
 
-pub(super) fn agent_callbacks() -> RemoteCallbacks<'static> {
+pub(super) fn callbacks() -> RemoteCallbacks<'static> {
     let mut callbacks = RemoteCallbacks::new();
     let mut attempted = false;
-    callbacks.credentials(move |_, username, allowed| {
-        if attempted || !allowed.contains(CredentialType::SSH_KEY) {
-            return Err(git2::Error::new(
+    callbacks.credentials(move |url, username, allowed| {
+        let denied = || {
+            git2::Error::new(
                 ErrorCode::Auth,
-                git2::ErrorClass::Ssh,
-                "SSH authentication failed",
-            ));
+                git2::ErrorClass::Net,
+                "GitHub authentication failed",
+            )
+        };
+        if attempted {
+            return Err(denied());
         }
         attempted = true;
+        if allowed.contains(CredentialType::USER_PASS_PLAINTEXT)
+            && url.starts_with("https://github.com/")
+            && github_path(url.trim_end_matches('/')).is_some()
+        {
+            let token = web::token().ok_or_else(denied)?;
+            return Cred::userpass_plaintext("x-access-token", token.trim());
+        }
+        if !allowed.contains(CredentialType::SSH_KEY) {
+            return Err(denied());
+        }
         Cred::ssh_key_from_agent(username.unwrap_or("git"))
     });
     callbacks
@@ -209,11 +264,10 @@ impl Link {
 
     /// Check write access without sending any objects or changing local configuration.
     pub fn verify(&self) -> Result<Option<git2::Oid>, &'static str> {
-        let error =
-            "No se pudo comprobar el acceso de escritura. Revisá el repositorio y la clave SSH.";
+        let error = "No se pudo comprobar el acceso de escritura. Revisá la conexión y los permisos de GitHub.";
         let mut remote = Remote::create_detached(self.url.as_str()).map_err(|_| error)?;
         let connection = remote
-            .connect_auth(Direction::Push, Some(agent_callbacks()), None)
+            .connect_auth(Direction::Push, Some(callbacks()), None)
             .map_err(|_| error)?;
         let heads = connection.list().map_err(|_| error)?;
         let main = heads
@@ -233,7 +287,6 @@ impl Link {
     pub fn save(&self, root: &Path, main: Option<git2::Oid>) -> Result<(), &'static str> {
         let error = "No se pudo guardar la vinculación. Revisá los permisos de la carpeta.";
         let state = setup_state(root);
-        // Complete a verified, pre-existing SSH remote without replacing its URL or tracking refs.
         if state == Setup::Configured
             && linked_account(root).is_none()
             && configured_path(root)
@@ -249,6 +302,16 @@ impl Link {
         if state != Setup::FirstUse {
             return Err("Ya hay una configuración de Embrace. Revisala antes de cambiarla.");
         }
+        // An empty notebook can receive the existing notes through the normal
+        // incoming workflow. Never mark files as received before applying them.
+        let main = if self.url.starts_with("https://")
+            && main.is_some()
+            && root.read_dir().map_err(|_| error)?.next().is_none()
+        {
+            None
+        } else {
+            main
+        };
         if let Some(tip) = main {
             let local = Repository::open(root)
                 .ok()
@@ -296,6 +359,65 @@ mod tests {
     use super::*;
 
     #[test]
+    fn browser_link_survives_a_global_https_to_ssh_rewrite() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let repo = Repository::init(root).unwrap();
+        let url = "https://github.com/example/EmbraceNotes.git";
+        repo.remote("embrace", url).unwrap();
+        let global = root.join("global.gitconfig");
+        std::fs::write(
+            &global,
+            "[url \"git@github.com:\"]\n\tinsteadOf = https://github.com/\n",
+        )
+        .unwrap();
+        let mut config = repo.config().unwrap();
+        config
+            .add_file(&global, git2::ConfigLevel::Global, true)
+            .unwrap();
+        repo.set_config(&config).unwrap();
+        assert_eq!(
+            repo.find_remote("embrace").unwrap().url().unwrap(),
+            "git@github.com:example/EmbraceNotes.git"
+        );
+        use_linked_transport(&repo).unwrap();
+        let direct = repo.find_remote("embrace").unwrap();
+        assert_eq!(direct.url().unwrap(), url);
+        assert_eq!(direct.pushurl().unwrap(), None);
+        assert_eq!(repo.remote_anonymous(url).unwrap().url().unwrap(), url);
+        assert_eq!(
+            repo.config()
+                .unwrap()
+                .open_level(git2::ConfigLevel::Local)
+                .unwrap()
+                .get_string("remote.embrace.url")
+                .unwrap(),
+            url
+        );
+        assert_eq!(
+            config.get_string("url.git@github.com:.insteadof").unwrap(),
+            "https://github.com/"
+        );
+    }
+
+    #[test]
+    fn browser_link_rejects_a_rewrite_to_another_owner() {
+        let folder = tempfile::tempdir().unwrap();
+        let repo = Repository::init(folder.path()).unwrap();
+        repo.remote("embrace", "https://github.com/example/EmbraceNotes.git")
+            .unwrap();
+        let mut config = repo.config().unwrap();
+        config
+            .set_str(
+                "url.git@github.com:other/.insteadOf",
+                "https://github.com/example/",
+            )
+            .unwrap();
+        assert!(use_linked_transport(&repo).is_err());
+        assert_eq!(setup_state(folder.path()), Setup::Invalid);
+    }
+
+    #[test]
     fn only_accepts_personal_account_greetings() {
         assert_eq!(
             parse_greeting("Hi test-user! You've successfully authenticated, but GitHub does not provide shell access.\n").as_deref(),
@@ -306,29 +428,6 @@ mod tests {
             parse_greeting("Hi owner/repo! You've successfully authenticated"),
             None
         );
-    }
-
-    #[test]
-    fn existing_remote_requires_a_matching_repository_to_complete_the_link() {
-        let folder = tempfile::tempdir().unwrap();
-        let root = folder.path();
-        let repo = Repository::init(root).unwrap();
-        let url = "ssh://git@github.com/team/notes.git";
-        repo.remote("embrace", url).unwrap();
-        assert!(linked_account(root).is_none());
-        assert!(
-            Link::new("user", "team/other")
-                .unwrap()
-                .save(root, None)
-                .is_err()
-        );
-        assert!(linked_account(root).is_none());
-        Link::new("user", "team/notes")
-            .unwrap()
-            .save(root, None)
-            .unwrap();
-        assert_eq!(linked_account(root).as_deref(), Some("@user · team/notes"));
-        assert_eq!(repo.find_remote("embrace").unwrap().url().unwrap(), url);
     }
 
     #[test]

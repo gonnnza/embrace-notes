@@ -415,26 +415,33 @@ pub(super) fn link_screen(
     error: &mut String,
 ) -> bool {
     let mut done = false;
-    egui::CentralPanel::default().show(ctx,|ui|{
-        ScrollArea::vertical().show(ui,|ui|{
-            ui.add_space(((ctx.content_rect().height()-480.)/2.).max(14.));
-            ui.horizontal_top(|ui|{
-                ui.add_space(((ui.available_width()-500.)/2.).max(0.));
-                ui.vertical(|ui|{
+    egui::CentralPanel::default().show(ctx, |ui| {
+        ScrollArea::vertical().show(ui, |ui| {
+            ui.add_space(((ctx.content_rect().height() - 480.) / 2.).max(14.));
+            ui.horizontal_top(|ui| {
+                ui.add_space(((ui.available_width() - 500.) / 2.).max(0.));
+                ui.vertical(|ui| {
                     ui.set_width(500.);
                     cover(ui);
                     ui.add_space(16.);
-                    ui.label(heading(&format!("{GITHUB_LOGO}  Vinculá GitHub"),30.));
+                    ui.label(heading(&format!("{GITHUB_LOGO}  Vinculá GitHub"), 30.));
                     ui.weak(root.display().to_string());
                     ui.add_space(10.);
-                    ui.label("Para abrir esta carpeta, vinculá tu cuenta y un repositorio de GitHub. Después podrás trabajar sin conexión.");
+                    ui.label("Una vez vinculada la carpeta, podrás trabajar sin conexión.");
                     ui.add_space(12.);
-                    match setup.show(ui,root) {
-                        Ok(linked)=>done=linked,
-                        Err(e)=>*error=e.to_string(),
+                    match setup.show(ui, root) {
+                        Ok(linked) => done = linked,
+                        Err(e) => *error = e.to_string(),
                     }
-                    if !error.is_empty(){ui.colored_label(ui.visuals().error_fg_color,error.as_str());}
-                    if ui.button("Salir").clicked(){ctx.send_viewport_cmd(ViewportCommand::Close);}
+                    if matches!(setup, sync::Setup::Connecting { .. }) {
+                        error.clear();
+                    }
+                    if !error.is_empty() {
+                        ui.colored_label(ui.visuals().error_fg_color, error.as_str());
+                    }
+                    if ui.button("Salir").clicked() {
+                        ctx.send_viewport_cmd(ViewportCommand::Close);
+                    }
                 });
             });
         });

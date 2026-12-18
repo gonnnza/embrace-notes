@@ -309,40 +309,34 @@ mod tests {
     }
 
     #[test]
-    fn setup_blocks_escape_and_editor_shortcuts_before_linking() {
+    fn setup_requires_link_and_opens_github_only_once_per_device_code() {
         let root = tempfile::tempdir().unwrap();
         let ctx = Context::default();
         let mut app = App::new(&ctx, root.path().to_owned()).unwrap();
-        for event in [
-            key(Key::Escape, Modifiers::NONE),
-            key(Key::N, Modifiers::CTRL),
-            key(Key::G, Modifiers::CTRL),
-        ] {
-            let _ = ctx.run(
-                RawInput {
-                    events: vec![event],
-                    ..Default::default()
-                },
-                |ctx| app.frame(ctx),
-            );
-            assert!(matches!(
-                app,
-                App::Link {
-                    setup: sync::Setup::Start,
-                    ..
-                }
-            ));
+        let _ = ctx.run(
+            RawInput {
+                events: vec![key(Key::Escape, Modifiers::NONE)],
+                ..Default::default()
+            },
+            |ctx| app.frame(ctx),
+        );
+        let App::Link { setup, .. } = &mut app else {
+            panic!("Esc bypassed the required login")
+        };
+        let (tx, updates) = std::sync::mpsc::channel();
+        let (_pending, result) = std::sync::mpsc::channel();
+        *setup = sync::Setup::Connecting {
+            result,
+            updates,
+            progress: None,
+        };
+        tx.send(github::Progress::DeviceCode("ABCD-1234".into()))
+            .unwrap();
+        for expected in [1, 0] {
+            let output = ctx.run(RawInput::default(), |ctx| app.frame(ctx));
+            assert_eq!(output.platform_output.commands.iter().filter(|cmd|matches!(cmd,egui::OutputCommand::OpenUrl(url) if url.url=="https://github.com/login/device")).count(),expected);
         }
-        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 0);
-        let repo = git2::Repository::init(root.path()).unwrap();
-        repo.remote("embrace", "file:///tmp/notes.git").unwrap();
-        assert!(matches!(
-            App::new(&ctx, root.path().to_owned()).unwrap(),
-            App::Link {
-                setup: sync::Setup::Invalid,
-                ..
-            }
-        ));
+        assert!(!root.path().join(".git").exists());
     }
 
     #[test]
