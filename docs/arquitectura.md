@@ -6,10 +6,10 @@
 
 ## 1. Enfoque
 
-Embrace será una aplicación interactiva de terminal en Rust. Las operaciones diarias leen y escriben en una copia local; GitHub es el repositorio central, no un requisito para abrir o editar notas. La interfaz separa tres estados: **edición sin guardar**, **guardado local con sincronización pendiente** y **sincronizado**.
+Embrace es una aplicación gráfica de escritorio en Rust. Las operaciones diarias leen y escriben en una copia local; GitHub es el repositorio central, no un requisito para abrir o editar notas. La interfaz separa tres estados: **edición sin guardar**, **guardado local con sincronización pendiente** y **sincronizado**.
 
 ```text
-Interfaz de terminal: navegador, editor, búsqueda y estado
+Interfaz gráfica: navegador, editor, búsqueda y estado
                           │
                  Casos de uso y sesión
                           │
@@ -24,7 +24,7 @@ Interfaz de terminal: navegador, editor, búsqueda y estado
 
 | Componente | Responsabilidad |
 | --- | --- |
-| Interfaz de terminal | Mostrar el árbol de carpetas, el editor, la búsqueda, los enlaces entrantes, la papelera, el historial y el estado de sincronización. Traducir teclas a acciones. |
+| Interfaz gráfica | Mostrar las carpetas, el editor, la búsqueda, los enlaces entrantes, la papelera, el historial y el estado de sincronización. Traducir clics y teclas a acciones. |
 | Aplicación | Coordinar los casos de uso: abrir, editar, guardar, navegar, organizar, recuperar y sincronizar. Decidir qué hacer al cambiar de nota con una edición pendiente. |
 | Dominio | Representar notas, rutas, enlaces y estados de edición y sincronización. Resolver reglas como títulos duplicados y destinos inexistentes, sin depender de la terminal ni de Git. |
 | Almacenamiento e índice | Leer y escribir notas en disco, gestionar carpetas y papelera y mantener un índice local de títulos, contenido y enlaces. El índice es reconstruible y no es una fuente de verdad. |
@@ -65,7 +65,7 @@ La base actual de Cargo separa la interfaz (`ui/editor.rs`), la sesión de edici
 
 Por ejemplo, para `RF-06` y `RF-08`, la interfaz detecta `Ctrl+G`, la aplicación coordina el guardado y la infraestructura escribe en disco. Solo después de una escritura local exitosa se solicita el envío; ni la terminal ni Git guardan el borrador por su cuenta.
 
-La interfaz usa `ratatui`, `crossterm` y `ratatui-textarea`. El envío en segundo plano utiliza `git2` con `libgit2` incluida y SSH con agente; ver [integración y recuperación](integracion-git-y-recuperacion.md).
+La interfaz usa `eframe` y `egui` en Rust. El envío en segundo plano utiliza `git2` con `libgit2` incluida y SSH con agente; ver [integración y recuperación](integracion-git-y-recuperacion.md).
 
 ## 3. Modelo de datos y enlaces
 
@@ -106,4 +106,4 @@ La interfaz no permite que acciones como renombrar, mover, recibir cambios o rei
 ## 7. Decisiones técnicas abiertas
 
 - Identidad estable de las notas al mover archivos fuera de Embrace: [DEC-02](formato-de-notas-y-enlaces.md).
-- Bibliotecas de terminal, requisitos del editor y plataformas soportadas: [evaluación y recomendación de DEC-01](terminal-y-editor.md).
+- Validación en otras plataformas: [DEC-01](terminal-y-editor.md).

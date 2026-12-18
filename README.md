@@ -1,12 +1,12 @@
 # Embrace Notes
 
-Embrace Notes es un editor de notas Markdown para la terminal, escrito en Rust. Trabajás directamente sobre archivos `.md` de una carpeta local, sin conexión y sin necesidad de configurar una cuenta de GitHub.
+Embrace Notes es un editor gráfico de notas Markdown para escritorio, escrito en Rust. Trabajás directamente sobre archivos `.md` de una carpeta local, sin conexión y sin necesidad de configurar una cuenta de GitHub.
 
 **Solo `Ctrl+G` guarda el texto del editor.** Podés escribir, pegar texto y deshacer cambios sin modificar el archivo original hasta que decidas guardar.
 
 ## Primeros pasos
 
-La plataforma inicial es **Linux x86_64**. Para compilar necesitás [Rust estable y Cargo](https://www.rust-lang.org/tools/install), un compilador de C y `make`. La primera compilación puede necesitar conexión para descargar dependencias.
+La plataforma inicial es **Linux x86_64 con X11 o Wayland y OpenGL**. Para compilar necesitás [Rust estable y Cargo](https://www.rust-lang.org/tools/install), un compilador de C y `make`. La primera compilación puede necesitar conexión para descargar dependencias.
 
 Desde la raíz del proyecto, iniciá el editor:
 
@@ -21,29 +21,23 @@ Sin argumentos, Embrace abre `~/Documentos/EmbraceNotes` y crea la carpeta si no
 La primera vez que abras una carpeta sin configurar, Embrace te pedirá vincular tu cuenta y el repositorio de notas. Pulsá `Esc` para trabajar solo en local. Si omitís la vinculación, el asistente vuelve a aparecer en el próximo inicio.
 
 1. Cargá en el agente SSH una clave autorizada en GitHub. La identidad de `github.com` debe estar verificada en `~/.ssh/known_hosts`.
-2. Pulsá `Enter` para identificar tu cuenta por SSH. Comprobá el usuario que muestra el asistente.
+2. Elegí **Identificar cuenta** en la pantalla inicial. Comprobá el usuario que muestra el asistente.
 3. Escribí el nombre de un repositorio de GitHub existente, por ejemplo `mis-notas`, o `propietario/repositorio`. Pulsá `Enter` para verificar el acceso y vincularlo. Para una carpeta nueva usá un repositorio vacío, sin README inicial.
 
 Embrace guarda el nombre de usuario y el remoto `embrace` en la configuración Git local de esa carpeta. Al volver a abrirla muestra la vinculación sin pedir acceso a la red. No solicita contraseñas ni tokens. Vincular no envía las notas existentes.
 
 ## Editor local
 
-Para crear tu primera nota, pulsá `n`, escribí `Ideas` y confirmá con `Enter`. Escribí unas líneas y pulsá `Ctrl+G`. Con la configuración predeterminada, el archivo queda en `~/Documentos/EmbraceNotes/Ideas.md`. Volvé a la lista con `Esc` y pulsá `Enter` para abrirlo de nuevo.
+Elegí **Nueva nota**, escribí `Ideas` y confirmá con `Enter`. Escribí unas líneas y pulsá `Ctrl+G`. Con la configuración predeterminada, el archivo queda en `~/Documentos/EmbraceNotes/Ideas.md`. Volvé a Inicio con `Esc` y hacé clic en la nota para abrirla de nuevo.
+
+La barra de formato inserta títulos, negrita, cursiva, listas, tareas, citas, código y enlaces Markdown. **Vista previa** muestra el borrador con formato. Usá **Editar** para volver al texto.
 
 | Pantalla | Tecla | Acción |
 | --- | --- | --- |
-| Lista | `n` | Empezar una nota nueva |
-| Lista | `Supr` | Pedir confirmación para enviar la nota seleccionada a la papelera |
-| Lista | `F8` | Abrir la papelera y restaurar con `Enter` |
-| Lista | `c` | Crear una carpeta en la carpeta actual |
-| Lista | `r` | Renombrar una nota o carpeta |
-| Lista | `m` | Mover la nota a una ruta relativa a la raíz |
-| Lista | `↑` / `↓` y `Enter` | Elegir y abrir una nota |
-| Lista | `Enter` o `→` sobre una carpeta | Entrar en la carpeta |
-| Lista | `←` o `Retroceso` | Subir un nivel sin salir de la carpeta raíz |
-| Lista | `/` | Buscar por título |
-| Lista | `Ctrl+F` | Buscar texto en las notas guardadas |
-| Lista | `Esc` | Salir de Embrace |
+| Inicio o editor | `Ctrl+N` | Empezar una nota nueva |
+| Inicio o editor | `F8` | Abrir la papelera |
+| Inicio o editor | `Ctrl+K` | Buscar por título |
+| Inicio o editor | `Ctrl+F` | Buscar texto en las notas guardadas |
 | Nombre de nota o carpeta | `Enter` / `Esc` | Confirmar el nombre o cancelar |
 | Editor | `Ctrl+G` | Guardar la nota en disco |
 | Editor | `Ctrl+L` | Buscar una nota para insertar un enlace |
@@ -54,42 +48,42 @@ Para crear tu primera nota, pulsá `n`, escribí `Ideas` y confirmá con `Enter`
 | Editor | `Esc` | Volver a la lista o mostrar el aviso de cambios sin guardar |
 | Lista o editor | `F5` | Reintentar el envío de cambios guardados pendientes, sin guardar el borrador |
 | Lista o editor | `F4` | Consultar el remoto ahora |
-| Lista o editor | `F6` | Resolver conflictos desde la lista o ver las rutas afectadas desde el editor |
-| Aviso de cambios | `Esc` / `d` | Seguir editando o descartar y continuar (volver a la lista o abrir la nota enlazada). Ninguna opción guarda. |
+| Lista o editor | `F6` | Resolver conflictos sin borradores pendientes |
+| Aviso de cambios | `Esc` | Seguir editando. Para descartar, usá el botón de confirmación. |
 
-La lista muestra las carpetas primero, con `/` al final del nombre. La cabecera indica la ruta desde la carpeta raíz. Para abrir `trabajo/reuniones/Ideas.md`, entrá en `trabajo/`, después en `reuniones/` y elegí `Ideas.md`. Al volver desde el editor seguís en la misma carpeta.
+La barra lateral muestra primero las carpetas. Para abrir `trabajo/reuniones/Ideas.md`, entrá en `trabajo`, después en `reuniones` y elegí `Ideas`. La flecha junto a la ruta sube un nivel. El botón de carpeta con `+` crea una subcarpeta.
 
-Para mover una nota, seleccionala, pulsá `m` y escribí el destino completo, por ejemplo `trabajo/Ideas.md`. La carpeta debe existir y la ruta no puede estar ocupada. Al mover o renombrar, Embrace actualiza los enlaces Markdown relativos hacia y desde las notas afectadas. Son operaciones locales que no guardan borradores ni se envían automáticamente a GitHub.
+Para mover una nota, abrí su menú `…`, elegí **Mover o renombrar** y escribí el destino completo, por ejemplo `trabajo/Ideas.md`. La carpeta debe existir y la ruta no puede estar ocupada. Al mover o renombrar, Embrace actualiza los enlaces Markdown relativos hacia y desde las notas afectadas. Son operaciones locales que no guardan borradores ni se envían automáticamente a GitHub.
 
 Las notas nuevas se crean en la carpeta actual al guardar por primera vez. La extensión `.md` se agrega si falta. Si el nombre ya está ocupado, Embrace te pide que elijas otro. Si falla la escritura o detecta que el archivo cambió en disco desde que lo abriste, muestra un error y conserva el borrador en el editor.
 
 ### Historial
 
-En una nota sin cambios pendientes, pulsá `F9`. Elegí una versión y pulsá `Enter` para cargarla en el editor. Podés leerla y modificarla sin reemplazar el archivo. Solo `Ctrl+G` confirma la restauración. Para cancelarla, pulsá `Esc` y descartá el borrador.
+En una nota sin cambios pendientes, pulsá `F9`. Elegí una versión y pulsá **Cargar en el editor sin guardar**. Podés leerla y modificarla sin reemplazar el archivo. Solo `Ctrl+G` confirma la restauración. Para cancelarla, pulsá `Esc` y descartá el borrador.
 
 El historial se consulta por ruta. Incluye las versiones de Git disponibles localmente y copias anteriores del archivo que Embrace conserva en `.embrace-history/` al guardar, incluso sin Git.
 
 ## Búsqueda local
 
-Desde la lista, pulsá `/` para buscar por parte del título (nombre sin `.md`) o `Ctrl+F` para buscar en el contenido. Escribí el texto y pulsá `Enter`. La búsqueda ignora mayúsculas y minúsculas y recorre toda la carpeta raíz, incluso si estás en una subcarpeta.
+Pulsá `Ctrl+K` para buscar por parte del título (nombre sin `.md`) o `Ctrl+F` para buscar en el contenido. La búsqueda ignora mayúsculas y minúsculas y recorre toda la carpeta raíz, incluso si estás en una subcarpeta.
 
-Elegí una coincidencia con `↑` o `↓` y pulsá `Enter` para abrirla. Los resultados muestran la ruta relativa y, para contenido, la línea y un fragmento. Con `Esc` volvés a los resultados y con otro `Esc` regresás a la carpeta original.
+Hacé clic en una coincidencia para abrirla. Los resultados muestran la ruta relativa y, para contenido, la línea y un fragmento.
 
 ## Enlaces entre notas
 
-En el editor, pulsá `Ctrl+L`, escribí parte del título y pulsá `Enter` para buscar. Elegí el destino por su ruta con `↑` o `↓` y confirmá con `Enter`. `Esc` cancela la selección. El enlace se inserta en el borrador y solo se guarda con `Ctrl+G`.
+En el editor, pulsá `Ctrl+L`, escribí parte del título y hacé clic en la ruta de destino. `Esc` cancela la selección. El enlace se inserta en el borrador y solo se guarda con `Ctrl+G`.
 
 Por ejemplo, desde `diario/Hoy.md` el enlace a `trabajo/Ideas.md` queda como `[Ideas](../trabajo/Ideas.md)`. Para abrirlo, colocá el cursor sobre el enlace y pulsá `Ctrl+O`. Si hay cambios pendientes, podés volver a la edición o descartarlos. Si falta el destino, Embrace avisa y conserva la nota abierta.
 
 ### Enlaces entrantes
 
-Pulsá `F7` en una nota para ver qué otras notas guardadas la enlazan. La lista muestra cada ruta relativa una sola vez. Elegí con las flechas y pulsá `Enter` para abrir la nota de origen, o `Esc` para seguir editando. Si tenés cambios sin guardar, podés volver al borrador o descartarlo explícitamente.
+Pulsá `F7` en una nota para ver qué otras notas guardadas la enlazan. La lista muestra cada ruta relativa una sola vez. Hacé clic para abrir la nota de origen, o pulsá `Esc` para seguir editando. Si tenés cambios sin guardar, podés volver al borrador o descartarlo explícitamente.
 
 ## Papelera local
 
-Desde la lista, seleccioná una nota y pulsá `Supr`. Confirmá con `s` o cancelá con `Esc`. La papelera no aparece en la navegación, la búsqueda ni los enlaces entrantes.
+Desde el menú `…` de una nota, elegí **Enviar a la papelera**. Confirmá o cancelá con `Esc`. Las notas eliminadas no aparecen en la navegación, la búsqueda ni los enlaces entrantes.
 
-Para recuperar una nota sin conexión, pulsá `F8` desde la lista, elegí la ruta original y confirmá con `Enter`. Si esa ruta está ocupada, la otra nota queda intacta y la eliminada sigue en la papelera. La papelera se conserva en `.embrace-trash/` dentro de la carpeta de notas. Eliminar y restaurar son operaciones locales; no eliminan una copia que ya esté en GitHub.
+Para recuperar una nota sin conexión, pulsá `F8` y hacé clic en **Restaurar** junto a la ruta original. Si esa ruta está ocupada, la otra nota queda intacta y la eliminada sigue en la papelera. La papelera se conserva en `.embrace-trash/` dentro de la carpeta de notas. Eliminar y restaurar son operaciones locales; no eliminan una copia que ya esté en GitHub.
 
 ## Trabajo sin conexión
 
@@ -122,11 +116,11 @@ Solo se registran las notas guardadas desde Embrace con el remoto configurado. E
 
 Embrace consulta `main` al iniciar y cada minuto mientras usás la lista o el editor. `F4` adelanta la consulta. Si un cambio remoto afecta tu borrador, la aplicación avisa y pospone la integración sin guardarlo. Ante cambios externos en disco, revisá los archivos antes de repetir la recepción. Si se interrumpe una integración, `F4` desde la lista permite confirmar la recuperación; se detiene si encuentra cambios inesperados.
 
-Para resolver un conflicto, pulsá `F6` **desde la lista**. Compará las versiones con `↑` y `↓`. Elegí `l` para la local, `r` para la remota o `b` para combinar y editar ambas. Si hay varias notas, `F2` pasa a la siguiente sin escribir en disco. En la última, `Ctrl+G` guarda el conjunto de resoluciones e intenta enviarlo. `Esc` vuelve a la comparación y otro `Esc` cancela el proceso.
+Para resolver un conflicto, pulsá `F6`. Compará las versiones lado a lado. Elegí **Local**, **Remota** o **Combinar y editar**. Si hay varias notas, pasá a la siguiente sin escribir en disco. En la última, `Ctrl+G` guarda el conjunto de resoluciones e intenta enviarlo. `Esc` cancela el proceso.
 
 ## Desarrollo
 
-El proyecto usa [Ratatui](https://ratatui.rs/) para la interfaz, [Crossterm](https://docs.rs/crossterm/) para los eventos de terminal y [ratatui-textarea](https://docs.rs/ratatui-textarea/) para la edición. La integración Git usa [git2](https://docs.rs/git2/) con `libgit2` incluida.
+El proyecto usa [eframe](https://docs.rs/eframe/) y [egui](https://docs.rs/egui/) para la interfaz nativa, `egui-phosphor` para iconos y `egui_commonmark` para la vista previa. La integración Git usa [git2](https://docs.rs/git2/) con `libgit2` incluida.
 
 El código se organiza por capas y, dentro de cada una, por funcionalidad:
 
@@ -159,7 +153,7 @@ La prueba usa notas ficticias y un remoto Git temporal inaccesible. Verifica que
 - [Requisitos funcionales y criterios de aceptación](docs/requisitos-funcionales.md)
 - [Decisiones confirmadas y preguntas abiertas](docs/requisitos-y-decisiones.md)
 - [Arquitectura](docs/arquitectura.md)
-- [Terminal y editor](docs/terminal-y-editor.md)
+- [Interfaz gráfica y editor](docs/terminal-y-editor.md)
 - [Formato de notas y enlaces](docs/formato-de-notas-y-enlaces.md)
 - [Integración Git y recuperación ante interrupciones](docs/integracion-git-y-recuperacion.md)
 - [Recepción de cambios](docs/recepcion-de-cambios.md) y [reintentos de envío](docs/reintento-automatico.md)

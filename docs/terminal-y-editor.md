@@ -1,4 +1,10 @@
-# DEC-01: terminal, editor y plataformas
+# DEC-01: interfaz gráfica, editor y plataformas
+
+**Decisión vigente:** reemplazar la terminal por una ventana nativa en Rust con `eframe` y `egui`, iconos de `egui-phosphor` y vista previa con `egui_commonmark`. La interfaz usa un tema oscuro independiente del tema del sistema. La plataforma inicial es Linux con X11 o Wayland y OpenGL.
+
+El [editor local](../README.md#editor-local) usa un búfer Markdown. La barra de formato modifica el texto seleccionado y la vista previa muestra el borrador. Solo `Ctrl+G` guarda. Al cerrar la ventana o navegar con cambios se ofrece descartarlos o continuar la edición.
+
+## Antecedentes de la interfaz de terminal (reemplazada)
 
 **Estado:** Ratatui, Crossterm y `ratatui-textarea` adoptados; prototipo validado en una pseudoterminal de Linux. La plataforma inicial es Linux x86_64; macOS, Windows, WSL y sesiones con SSH o tmux quedan sin validar. [Issue DEC-01](https://github.com/gonnnza/embrace-notes/issues/1).
 
@@ -20,5 +26,3 @@
 ## Validación antes de cerrar la decisión
 
 El primer prototipo comprobó los atajos con una copia en memoria. En una pseudoterminal de Linux (`TERM=xterm-256color`) se verificaron ambos atajos, `Ctrl+S` sin bloqueo por control de flujo, pegado multilínea UTF-8, redimensionado a 44×9 y 100×30 con el texto intacto, descarte y restauración de la terminal.
-
-El [editor local](../README.md#editor-local) ya permite crear, guardar y reabrir notas Markdown (`RF-01`). Solo `Ctrl+G` escribe en disco (`RF-06`); para volver a la lista con cambios pendientes se debe descartar explícitamente o volver al editor (`RF-11`). Queda pendiente la comprobación visual en una terminal gráfica de escritorio.

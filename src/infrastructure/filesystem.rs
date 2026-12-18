@@ -64,6 +64,10 @@ impl Notebook {
         &self.current
     }
 
+    pub fn to_root(&mut self) {
+        self.current.clear();
+    }
+
     pub fn sync_status(&self) -> SyncStatus {
         self.outgoing.status()
     }
