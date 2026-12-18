@@ -89,7 +89,9 @@ impl Notebook {
             }
             renameat_with(CWD, &source, CWD, &destination, RenameFlags::NOREPLACE)
                 .map_err(|error| folder_error(error.into()))
-        })
+        })?;
+        self.reindex_after_change();
+        Ok(())
     }
 
     fn folder_path(&self, name: &str) -> io::Result<PathBuf> {

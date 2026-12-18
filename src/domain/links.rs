@@ -74,6 +74,19 @@ pub fn links_to(text: &str, source: &Path, target: &Path) -> bool {
     })
 }
 
+/// Resolve every local Markdown link once, in path order.
+pub fn link_targets(text: &str, source: &Path) -> Vec<PathBuf> {
+    let mut targets = std::collections::BTreeSet::new();
+    for event in Parser::new(text) {
+        if let Event::Start(Tag::Link { dest_url, .. }) = event
+            && let Some(target) = resolve_link(source, &dest_url)
+        {
+            targets.insert(target);
+        }
+    }
+    targets.into_iter().collect()
+}
+
 /// Normalize relative links without allowing parent traversal past the notebook root.
 pub fn resolve_link(source: &Path, destination: &str) -> Option<PathBuf> {
     let path = destination.split(['#', '?']).next()?;

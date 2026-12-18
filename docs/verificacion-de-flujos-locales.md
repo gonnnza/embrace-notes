@@ -38,4 +38,10 @@ En una pseudoterminal se comprobó la creación con `c`, el renombrado con `r` y
 
 Los flujos de la matriz y las verificaciones adicionales pasaron. `cargo fmt --all -- --check`, `cargo clippy --locked --offline --all-targets -- -D warnings` y `cargo test --locked --offline` terminaron sin errores. Las 59 pruebas automatizadas pasaron también con la red aislada. Los recorridos de traslado, historial, recepción con un borrador activo y resolución de conflictos se probaron además en pseudoterminal.
 
-No se probó un envío a un repositorio real de GitHub ni el acceso con credenciales personales. El índice local compartido de `TEC-02` sigue pendiente: la búsqueda y los enlaces entrantes consultan los archivos guardados.
+No se probó un envío a un repositorio real de GitHub ni el acceso con credenciales personales. En la regresión `QA-01`, el índice local compartido de `TEC-02` seguía pendiente: la búsqueda y los enlaces entrantes consultaban los archivos guardados.
+
+## Índice local compartido (TEC-02)
+
+La búsqueda y los enlaces entrantes usan un índice en memoria reconstruible a partir de los `.md` guardados. El índice conserva títulos, contenido y destinos de enlaces ya resueltos, se actualiza al guardar, mover, renombrar, eliminar y recibir cambios, y reconcilia modificaciones externas en disco antes de consultar. No modifica la fuente de verdad ni requiere red.
+
+Las pruebas `tests/local_index.rs` cubren la actualización tras guardar, editar en disco, mover y eliminar notas, la recuperación de una nota ilegible y la exclusión de `.git`, `.embrace-history`, `.embrace-trash` y enlaces simbólicos. Se verificaron con `cargo fmt --all -- --check`, `cargo clippy --locked --all-targets -- -D warnings` y `cargo test --locked`.

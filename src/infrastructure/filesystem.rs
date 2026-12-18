@@ -4,6 +4,7 @@ pub use history::Version;
 mod trash;
 pub use trash::TrashedNote;
 
+use std::cell::RefCell;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -11,9 +12,10 @@ use std::rc::Rc;
 
 use tempfile::NamedTempFile;
 
+use super::index::NoteIndex;
 use super::outgoing::Outgoing;
 use crate::application::editing::CheckpointStore;
-use crate::application::search::{Query, SearchField, SearchHit, SearchResults};
+use crate::application::search::{Query, SearchHit, SearchResults};
 use crate::application::sync::{SavedChanges, SyncStatus};
 
 mod folders;
@@ -22,6 +24,7 @@ pub struct Notebook {
     root: PathBuf,
     current: PathBuf,
     outgoing: Rc<Outgoing>,
+    index: Rc<RefCell<NoteIndex>>,
 }
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -53,10 +56,14 @@ impl Notebook {
         if !root.is_dir() {
             return Err(io::Error::other("Se esperaba una carpeta de notas"));
         }
+        let mut index = NoteIndex::default();
+        // Build eagerly when possible; queries still refresh if the root changes.
+        let _ = index.refresh(&root);
         Ok(Self {
             outgoing: Rc::new(Outgoing::open(&root)),
             root,
             current: PathBuf::new(),
+            index: Rc::new(RefCell::new(index)),
         })
     }
 
@@ -86,7 +93,9 @@ impl Notebook {
     }
 
     pub fn apply_received(&self) -> io::Result<()> {
-        self.outgoing.apply(&self.root, None)
+        self.outgoing.apply(&self.root, None)?;
+        self.reindex_after_change();
+        Ok(())
     }
 
     pub fn incoming_affects(&self, path: &Path) -> io::Result<bool> {
@@ -98,7 +107,9 @@ impl Notebook {
     }
 
     pub fn resolve(&self, resolutions: &[(PathBuf, Option<String>)]) -> io::Result<()> {
-        self.outgoing.apply(&self.root, Some(resolutions))
+        self.outgoing.apply(&self.root, Some(resolutions))?;
+        self.reindex_after_change();
+        Ok(())
     }
 
     pub fn linked_account(&self) -> Option<String> {
@@ -128,47 +139,19 @@ impl Notebook {
 
     /// Search the saved notes from the root, independently of the visible folder.
     pub fn search(&self, query: &Query) -> io::Result<SearchResults> {
-        let mut results = SearchResults::default();
-        let mut folders = vec![PathBuf::new()];
-        while let Some(folder) = folders.pop() {
-            let entries = match self.entries_at(&folder) {
-                Ok(entries) => entries,
-                Err(error) if folder.as_os_str().is_empty() => return Err(error),
-                Err(_) => {
-                    results.skipped += 1;
-                    continue;
-                }
-            };
-            for entry in entries {
-                match entry {
-                    Entry::Folder(name) => folders.push(folder.join(name)),
-                    Entry::Note(name) if query.field() == SearchField::Title => {
-                        if query.matches_title(&name) {
-                            results.hits.push(SearchHit {
-                                path: folder.join(name),
-                                line: None,
-                            });
-                        }
-                    }
-                    Entry::Note(name) => {
-                        let path = folder.join(name);
-                        match read_note(&self.root.join(&path)) {
-                            Ok(text) => {
-                                results.hits.extend(query.matching_lines(&text).map(|line| {
-                                    SearchHit {
-                                        path: path.clone(),
-                                        line: Some(line),
-                                    }
-                                }))
-                            }
-                            Err(_) => results.skipped += 1,
-                        }
-                    }
-                }
-            }
-        }
-        results.hits.sort_by(|a, b| a.path.cmp(&b.path));
-        Ok(results)
+        self.refresh_index()?;
+        Ok(self.index.borrow().search(query))
+    }
+
+    fn refresh_index(&self) -> io::Result<()> {
+        self.index.borrow_mut().refresh(&self.root)
+    }
+
+    /// Rebuild after a local or received change; files are the source of truth.
+    pub(super) fn reindex_after_change(&self) {
+        let mut index = self.index.borrow_mut();
+        index.clear();
+        let _ = index.refresh(&self.root);
     }
 
     pub fn open_result(&self, hit: &SearchHit) -> io::Result<NoteFile> {
@@ -216,6 +199,48 @@ impl Notebook {
         self.note_at(&self.current, name, create)
     }
 
+    /// Remove a note in the current folder after the caller confirms the action.
+    pub fn delete_note(&self, name: &str) -> io::Result<()> {
+        if !valid_name(name) {
+            return Err(io::Error::other("Nombre de nota no válido"));
+        }
+        let directory = self.root.join(&self.current);
+        check_directory(&directory)?;
+        let path = directory.join(name);
+        if !path.symlink_metadata()?.is_file() {
+            return Err(io::Error::other("Solo se pueden eliminar notas"));
+        }
+        fs::remove_file(path)?;
+        self.reindex_after_change();
+        Ok(())
+    }
+
+    /// Move the selected file only after the caller confirms the action.
+    pub fn trash_note(&self, name: &str) -> io::Result<()> {
+        if !valid_name(name) {
+            return Err(io::Error::other("Nombre de nota no válido"));
+        }
+        let directory = self.root.join(&self.current);
+        check_directory(&directory)?;
+        let path = directory.join(name);
+        if !path.symlink_metadata()?.is_file() {
+            return Err(io::Error::other("Solo se pueden eliminar notas"));
+        }
+        trash::move_to_trash(&self.root, &self.current.join(name), &path)?;
+        self.reindex_after_change();
+        Ok(())
+    }
+
+    pub fn trash_entries(&self) -> io::Result<Vec<TrashedNote>> {
+        trash::entries(&self.root)
+    }
+
+    pub fn restore_note(&self, note: &TrashedNote) -> io::Result<()> {
+        trash::restore(&self.root, note)?;
+        self.reindex_after_change();
+        Ok(())
+    }
+
     fn note_at(&self, folder: &Path, name: &str, create: bool) -> io::Result<NoteFile> {
         if !valid_name(name) {
             return Err(io::Error::other("Nombre de nota no válido"));
@@ -241,6 +266,7 @@ impl Notebook {
         Ok(NoteFile {
             root: self.root.clone(),
             outgoing: self.outgoing.clone(),
+            index: self.index.clone(),
             relative: folder.join(name),
             path,
             original,
@@ -249,7 +275,7 @@ impl Notebook {
     }
 }
 
-fn valid_folder(name: &str) -> bool {
+pub(crate) fn valid_folder(name: &str) -> bool {
     !matches!(
         name,
         "" | "." | ".." | ".git" | ".embrace-history" | trash::DIRECTORY
@@ -265,7 +291,7 @@ pub(super) fn valid_note_path(path: &Path) -> bool {
     parts.next().is_some_and(valid_name) && parts.all(valid_folder)
 }
 
-pub(super) fn check_directory(path: &Path) -> io::Result<()> {
+pub(crate) fn check_directory(path: &Path) -> io::Result<()> {
     if path.canonicalize()? != path || !path.is_dir() {
         return Err(io::Error::other(
             "La carpeta cambió o ya no está disponible",
@@ -274,14 +300,14 @@ pub(super) fn check_directory(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn valid_name(name: &str) -> bool {
+pub(crate) fn valid_name(name: &str) -> bool {
     name.ends_with(".md")
         && !name.trim_end_matches(".md").trim().is_empty()
         && !name.contains(['/', '\\'])
         && !name.chars().any(char::is_control)
 }
 
-fn read_note(path: &Path) -> io::Result<String> {
+pub(crate) fn read_note(path: &Path) -> io::Result<String> {
     if !path.symlink_metadata()?.is_file() {
         return Err(io::Error::other("La ruta no es un archivo regular"));
     }
@@ -291,6 +317,7 @@ fn read_note(path: &Path) -> io::Result<String> {
 pub struct NoteFile {
     root: PathBuf,
     outgoing: Rc<dyn SavedChanges>,
+    index: Rc<RefCell<NoteIndex>>,
     relative: PathBuf,
     path: PathBuf,
     original: Option<String>,
@@ -335,6 +362,9 @@ impl CheckpointStore for NoteFile {
         } else {
             temp.persist_noclobber(&self.path)?;
         }
+        self.index
+            .borrow_mut()
+            .note_saved(&self.root, &self.relative, &text);
         self.outgoing.saved(&self.relative, text.as_bytes());
         self.original = Some(text);
         self.lines = draft.to_vec();
