@@ -7,6 +7,7 @@ pub enum SyncStatus {
     LocalOnly,
     Ready,
     Sending,
+    Offline,
     Synced,
     Pending,
     Rejected,

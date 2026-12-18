@@ -110,6 +110,8 @@ El [asistente inicial](#primera-vinculación-con-github) prepara la carpeta con 
 | Guardado local · enviando | El archivo está en disco y se intenta enviar la versión guardada. |
 | Envío pendiente | La entrega no se confirmó. Los cambios se conservan al cerrar. Pulsá `F5` para reintentar sin volver a guardar. |
 | Envío rechazado | El remoto rechazó el envío. Una divergencia no implica necesariamente un conflicto de contenido. |
+| Fallo de conexión | Revisá la red. Pulsá `F5` para reintentar. |
+| Acceso SSH | Revisá la clave cargada en el agente, el servidor y los permisos del repositorio antes de reintentar. |
 | Conflicto | El envío está en pausa. `F6` muestra las rutas afectadas; usá las flechas para recorrerlas y `Esc` para volver. |
 | Cambios guardados sincronizados | El envío de los cambios guardados fue confirmado. Un borrador posterior sigue sin guardar. |
 

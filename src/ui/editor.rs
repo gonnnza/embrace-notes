@@ -23,7 +23,8 @@ fn sync_label(status: &SyncStatus) -> String {
         SyncStatus::Ready => "Remoto configurado · sin envíos registrados",
         SyncStatus::Sending => "Guardado local · enviando…",
         SyncStatus::Synced => "Cambios guardados sincronizados",
-        SyncStatus::Pending => "Envío pendiente · F5 reintentar",
+        SyncStatus::Offline => "Fallo de conexión · revisá la red · F5 reintentar",
+        SyncStatus::Pending => "Sincronización pendiente · revisá el remoto · F5 reintentar",
         SyncStatus::Rejected => "Envío rechazado · revisá el remoto · F5 reintentar",
         SyncStatus::AccessDenied => "Envío pendiente · revisá el acceso SSH · F5 reintentar",
         SyncStatus::Conflicted(paths) => {

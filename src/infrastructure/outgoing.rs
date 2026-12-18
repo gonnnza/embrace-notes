@@ -137,7 +137,10 @@ impl SavedChanges for Outgoing {
         let mut progress = self.progress.lock().unwrap();
         if !matches!(
             progress.1,
-            SyncStatus::Pending | SyncStatus::Rejected | SyncStatus::AccessDenied
+            SyncStatus::Pending
+                | SyncStatus::Rejected
+                | SyncStatus::AccessDenied
+                | SyncStatus::Offline
         ) {
             return false;
         }
@@ -289,9 +292,43 @@ fn send_pending(repo: &Repository, queue: &Path, generation: u64) -> SyncStatus 
             ErrorCode::NotFastForward | ErrorCode::Conflict => {
                 inspect_rejection(repo).unwrap_or(SyncStatus::Rejected)
             }
-            ErrorCode::Auth | ErrorCode::Certificate => SyncStatus::AccessDenied,
-            _ => SyncStatus::Pending,
+            _ => classify(&error),
         },
+    }
+}
+
+fn classify(error: &git2::Error) -> SyncStatus {
+    let message = error.message().to_ascii_lowercase();
+    if matches!(error.code(), ErrorCode::Auth | ErrorCode::Certificate)
+        || [
+            "authentication failed",
+            "failed to authenticate ssh session",
+            "permission denied (publickey)",
+            "repository not found",
+            "failed to connect to the ssh agent",
+            "no ssh agent",
+        ]
+        .iter()
+        .any(|cause| message.contains(cause))
+    {
+        SyncStatus::AccessDenied
+    } else if matches!(
+        error.class(),
+        git2::ErrorClass::Net | git2::ErrorClass::Ssh | git2::ErrorClass::Os
+    ) && (error.code() == ErrorCode::Timeout
+        || [
+            "network is unreachable",
+            "no route to host",
+            "temporary failure in name resolution",
+            "connection timed out",
+            "network is down",
+        ]
+        .iter()
+        .any(|cause| message.contains(cause)))
+    {
+        SyncStatus::Offline
+    } else {
+        SyncStatus::Pending
     }
 }
 
@@ -324,4 +361,54 @@ fn push(repo: &Repository) -> Result<(), git2::Error> {
     }
     repo.reference(CONFIRMED, tip, true, "Confirm note push")?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use git2::{Error, ErrorClass};
+
+    #[test]
+    fn diagnostics_require_evidence_and_never_expose_transport_details() {
+        for (code, class, message, expected) in [
+            (
+                ErrorCode::GenericError,
+                ErrorClass::Net,
+                "Network is unreachable",
+                SyncStatus::Offline,
+            ),
+            (
+                ErrorCode::Timeout,
+                ErrorClass::Net,
+                "Timed out",
+                SyncStatus::Offline,
+            ),
+            (
+                ErrorCode::Auth,
+                ErrorClass::Ssh,
+                "Private diagnostic",
+                SyncStatus::AccessDenied,
+            ),
+            (
+                ErrorCode::Certificate,
+                ErrorClass::Ssh,
+                "Host key mismatch",
+                SyncStatus::AccessDenied,
+            ),
+            (
+                ErrorCode::GenericError,
+                ErrorClass::Ssh,
+                "Repository not found",
+                SyncStatus::AccessDenied,
+            ),
+            (
+                ErrorCode::GenericError,
+                ErrorClass::Net,
+                "Unexpected response",
+                SyncStatus::Pending,
+            ),
+        ] {
+            assert_eq!(classify(&Error::new(code, class, message)), expected);
+        }
+    }
 }
