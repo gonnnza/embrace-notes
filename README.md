@@ -27,6 +27,8 @@ Para crear tu primera nota, pulsá `n`, escribí `Ideas` y confirmá con `Enter`
 | Lista | `↑` / `↓` y `Enter` | Elegir y abrir una nota |
 | Lista | `Enter` o `→` sobre una carpeta | Entrar en la carpeta |
 | Lista | `←` o `Retroceso` | Subir un nivel sin salir de la carpeta raíz |
+| Lista | `/` | Buscar por título |
+| Lista | `Ctrl+F` | Buscar texto en las notas guardadas |
 | Lista | `Esc` | Salir de Embrace |
 | Nombre de la nota | `Enter` / `Esc` | Confirmar el nombre o cancelar |
 | Editor | `Ctrl+G` | Guardar la nota en disco |
@@ -38,9 +40,15 @@ La lista muestra las carpetas primero, con `/` al final del nombre. La cabecera 
 
 Las notas nuevas se crean en la carpeta actual al guardar por primera vez. La extensión `.md` se agrega si falta. Si el nombre ya está ocupado, Embrace te pide que elijas otro. Si falla la escritura o detecta que el archivo cambió en disco desde que lo abriste, muestra un error y conserva el borrador en el editor.
 
+## Búsqueda local
+
+Desde la lista, pulsá `/` para buscar por parte del título (nombre sin `.md`) o `Ctrl+F` para buscar en el contenido. Escribí el texto y pulsá `Enter`. La búsqueda ignora mayúsculas y minúsculas y recorre toda la carpeta raíz, incluso si estás en una subcarpeta.
+
+Elegí una coincidencia con `↑` o `↓` y pulsá `Enter` para abrirla. Los resultados muestran la ruta relativa y, para contenido, la línea y un fragmento. Con `Esc` volvés a los resultados y con otro `Esc` regresás a la carpeta original.
+
 ## Estado del proyecto
 
-Se pueden recorrer carpetas y subcarpetas y editar notas Markdown locales. La búsqueda y el seguimiento de enlaces están [planificados](docs/requisitos-funcionales.md).
+Se pueden recorrer carpetas y subcarpetas y editar notas Markdown locales. La búsqueda es local. El seguimiento de enlaces está [planificado](docs/requisitos-funcionales.md).
 
 ## Desarrollo
 

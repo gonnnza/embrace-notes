@@ -7,6 +7,7 @@ use crossterm::execute;
 use embrace_notes::application::editing::{
     CheckpointStore, EditorCommand, EditorOutcome, EditorSession,
 };
+use embrace_notes::application::search::SearchField;
 use embrace_notes::infrastructure::filesystem::{Entry, NoteFile, Notebook};
 use ratatui::layout::{Constraint, Layout};
 use ratatui::style::{Color, Style};
@@ -46,7 +47,7 @@ pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result
             }
             let help = match &title {
                 Some(text) => format!("Nueva nota: {text}▏\nEnter crear · Esc cancelar"),
-                None => "n nueva · ↑ ↓ elegir · Enter abrir · ← subir · Esc salir".to_owned(),
+                None => "n nueva · ↑ ↓ elegir · Enter abrir · ← subir · Esc salir\n/ buscar título · Ctrl+F buscar contenido".to_owned(),
             };
             frame.render_widget(
                 Paragraph::new(format!("{help}\n{notice}")).wrap(Wrap { trim: false }),
@@ -56,6 +57,20 @@ pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result
         let Event::Key(key) = event::read()? else {
             continue;
         };
+        if title.is_none() && key.kind == KeyEventKind::Press {
+            let field = match (key.code, key.modifiers) {
+                (KeyCode::Char('/'), KeyModifiers::NONE | KeyModifiers::SHIFT) => {
+                    Some(SearchField::Title)
+                }
+                (KeyCode::Char('f'), KeyModifiers::CONTROL) => Some(SearchField::Content),
+                _ => None,
+            };
+            if let Some(field) = field {
+                notice.clear();
+                super::search::run(terminal, &notebook, field)?;
+                continue;
+            }
+        }
         if key.kind == KeyEventKind::Release
             || key
                 .modifiers

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
 
 use crate::application::editing::CheckpointStore;
+use crate::application::search::{Query, SearchField, SearchHit, SearchResults};
 
 pub struct Notebook {
     root: PathBuf,
@@ -52,6 +53,72 @@ impl Notebook {
 
     pub fn list(&self) -> io::Result<Vec<Entry>> {
         self.entries_at(&self.current)
+    }
+
+    /// Search the saved notes from the root, independently of the visible folder.
+    pub fn search(&self, query: &Query) -> io::Result<SearchResults> {
+        let mut results = SearchResults::default();
+        let mut folders = vec![PathBuf::new()];
+        while let Some(folder) = folders.pop() {
+            let entries = match self.entries_at(&folder) {
+                Ok(entries) => entries,
+                Err(error) if folder.as_os_str().is_empty() => return Err(error),
+                Err(_) => {
+                    results.skipped += 1;
+                    continue;
+                }
+            };
+            for entry in entries {
+                match entry {
+                    Entry::Folder(name) => folders.push(folder.join(name)),
+                    Entry::Note(name) if query.field() == SearchField::Title => {
+                        if query.matches_title(&name) {
+                            results.hits.push(SearchHit {
+                                path: folder.join(name),
+                                line: None,
+                            });
+                        }
+                    }
+                    Entry::Note(name) => {
+                        let path = folder.join(name);
+                        match read_note(&self.root.join(&path)) {
+                            Ok(text) => {
+                                results.hits.extend(query.matching_lines(&text).map(|line| {
+                                    SearchHit {
+                                        path: path.clone(),
+                                        line: Some(line),
+                                    }
+                                }))
+                            }
+                            Err(_) => results.skipped += 1,
+                        }
+                    }
+                }
+            }
+        }
+        results.hits.sort_by(|a, b| a.path.cmp(&b.path));
+        Ok(results)
+    }
+
+    pub fn open_result(&self, hit: &SearchHit) -> io::Result<NoteFile> {
+        self.open_relative(&hit.path)
+    }
+
+    pub fn open_relative(&self, path: &Path) -> io::Result<NoteFile> {
+        let invalid = || io::Error::other("Ruta de nota no válida");
+        let folder = path.parent().ok_or_else(invalid)?;
+        for component in folder.components() {
+            if !matches!(component, std::path::Component::Normal(part)
+                if part.to_str().is_some_and(valid_folder))
+            {
+                return Err(invalid());
+            }
+        }
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or_else(invalid)?;
+        self.note_at(folder, name, false)
     }
 
     fn entries_at(&self, relative: &Path) -> io::Result<Vec<Entry>> {
