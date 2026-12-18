@@ -17,34 +17,84 @@ use ratatui::widgets::{Block, List, ListState, Paragraph, Wrap};
 use ratatui::{DefaultTerminal, Frame};
 use ratatui_textarea::{CursorMove, TextArea, WrapMode};
 
-fn sync_label(status: SyncStatus) -> &'static str {
+fn sync_label(status: &SyncStatus) -> String {
     match status {
         SyncStatus::LocalOnly => "Solo local · sin remoto embrace",
         SyncStatus::Ready => "Remoto configurado · sin envíos registrados",
         SyncStatus::Sending => "Guardado local · enviando…",
         SyncStatus::Synced => "Cambios guardados sincronizados",
         SyncStatus::Pending => "Envío pendiente · F5 reintentar",
-        SyncStatus::Rejected => "Envío pendiente · revisá los cambios remotos · F5 reintentar",
+        SyncStatus::Rejected => "Envío rechazado · revisá el remoto · F5 reintentar",
         SyncStatus::AccessDenied => "Envío pendiente · revisá el acceso SSH · F5 reintentar",
+        SyncStatus::Conflicted(paths) => {
+            return format!("Conflicto · F6 ver notas ({}) · {}", paths.len(), paths[0]);
+        }
         SyncStatus::QueueError => {
             "Solo local · no se pudo registrar el envío, revisá el repositorio"
         }
     }
+    .into()
 }
 
-fn next_event(status: SyncStatus) -> io::Result<Option<Event>> {
-    if status == SyncStatus::Sending && !event::poll(std::time::Duration::from_millis(150))? {
+fn next_event(status: &SyncStatus) -> io::Result<Option<Event>> {
+    if *status == SyncStatus::Sending && !event::poll(std::time::Duration::from_millis(150))? {
         return Ok(None);
     }
     event::read().map(Some)
 }
 
-fn retry_shortcut(notebook: &Notebook, key: KeyEvent) -> bool {
-    if key.kind == KeyEventKind::Press && key.modifiers.is_empty() && key.code == KeyCode::F(5) {
-        notebook.retry_sync();
-        return true;
+fn sync_shortcut(
+    terminal: &mut DefaultTerminal,
+    notebook: &Notebook,
+    key: KeyEvent,
+) -> io::Result<bool> {
+    if key.kind != KeyEventKind::Press || !key.modifiers.is_empty() {
+        return Ok(false);
     }
-    false
+    match key.code {
+        KeyCode::F(5) => {
+            notebook.retry_sync();
+        }
+        KeyCode::F(6) => {
+            if let SyncStatus::Conflicted(paths) = notebook.sync_status() {
+                let mut selection = ListState::default().with_selected(Some(0));
+                loop {
+                    terminal.draw(|frame| {
+                        let [body, footer] =
+                            Layout::vertical([Constraint::Min(1), Constraint::Length(4)])
+                                .areas(frame.area());
+                        let list = List::new(paths.iter().map(String::as_str))
+                            .block(Block::bordered().title(" Notas en conflicto · envío en pausa "))
+                            .highlight_symbol("› ")
+                            .highlight_style(Style::default().fg(Color::Cyan));
+                        frame.render_stateful_widget(list, body, &mut selection);
+                        let path = paths
+                            .get(selection.selected().unwrap_or(0))
+                            .map_or("", String::as_str);
+                        frame.render_widget(
+                            Paragraph::new(format!(
+                                "Se conservaron ambas versiones. ↑ ↓ elegir · Esc volver\n{path}"
+                            ))
+                            .wrap(Wrap { trim: false }),
+                            footer,
+                        );
+                    })?;
+                    if let Event::Key(key) = event::read()?
+                        && key.kind != KeyEventKind::Release
+                    {
+                        match key.code {
+                            KeyCode::Esc => break,
+                            KeyCode::Up => selection.select_previous(),
+                            KeyCode::Down => selection.select_next(),
+                            _ => (),
+                        }
+                    }
+                }
+            }
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
 }
 
 pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result<()> {
@@ -87,15 +137,15 @@ pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result
                 None => "n nueva · ↑ ↓ elegir · Enter abrir · ← subir · Esc salir\n/ buscar título · Ctrl+F buscar contenido".to_owned(),
             };
             frame.render_widget(
-                Paragraph::new(format!("{help}\n{}\n{notice}", sync_label(status))).wrap(Wrap { trim: false }),
+                Paragraph::new(format!("{help}\n{}\n{notice}", sync_label(&status))).wrap(Wrap { trim: false }),
                 footer,
             );
         })?;
-        let Some(Event::Key(key)) = next_event(status)? else {
+        let Some(Event::Key(key)) = next_event(&status)? else {
             continue;
         };
         if title.is_none() && key.kind == KeyEventKind::Press {
-            if retry_shortcut(&notebook, key) {
+            if sync_shortcut(terminal, &notebook, key)? {
                 notice.clear();
                 continue;
             }
@@ -234,13 +284,13 @@ pub(super) fn edit_note(
         .move_cursor(CursorMove::Jump(line.min(u16::MAX as usize) as u16, 0));
     loop {
         let status = notebook.sync_status();
-        terminal.draw(|frame| editor.render(frame, status))?;
-        let Some(event) = next_event(status)? else {
+        terminal.draw(|frame| editor.render(frame, &status))?;
+        let Some(event) = next_event(&status)? else {
             continue;
         };
         if let Event::Key(key) = event
             && !editor.session.confirming_exit()
-            && retry_shortcut(notebook, key)
+            && sync_shortcut(terminal, notebook, key)?
         {
             continue;
         }
@@ -448,7 +498,7 @@ impl<S: CheckpointStore> NoteEditor<S> {
         }
     }
 
-    fn render(&self, frame: &mut Frame, sync: SyncStatus) {
+    fn render(&self, frame: &mut Frame, sync: &SyncStatus) {
         let [editor, status] =
             Layout::vertical([Constraint::Min(1), Constraint::Length(4)]).areas(frame.area());
         frame.render_widget(&self.editor, editor);

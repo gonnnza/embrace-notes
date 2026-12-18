@@ -1,7 +1,8 @@
 use std::path::Path;
+use std::sync::Arc;
 
 /// Status of the notebook's saved changes, independent of any editor draft.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SyncStatus {
     LocalOnly,
     Ready,
@@ -9,6 +10,7 @@ pub enum SyncStatus {
     Synced,
     Pending,
     Rejected,
+    Conflicted(Arc<[String]>),
     AccessDenied,
     QueueError,
 }

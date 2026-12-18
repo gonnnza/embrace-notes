@@ -5,11 +5,14 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 
 use git2::{
-    ErrorCode, FileMode, Oid, PushOptions, Repository, Signature, build::TreeUpdateBuilder,
+    ErrorCode, FetchOptions, FileMode, Oid, PushOptions, Repository, Signature,
+    build::TreeUpdateBuilder,
 };
 use tempfile::NamedTempFile;
 
-use super::git::load_pending;
+use super::git::{
+    IntegrationOutcome, PendingIntegration, load_pending, protect_outgoing_conflicts,
+};
 use crate::application::sync::{SavedChanges, SyncStatus};
 
 const OUTBOX: &str = "refs/embrace/outbox";
@@ -53,7 +56,9 @@ impl Outgoing {
         let entries = queued(&self.queue)?;
         let tip = revision(&repo, OUTBOX).map_err(io::Error::other)?;
         let confirmed = revision(&repo, CONFIRMED).map_err(io::Error::other)?;
-        let state = if !entries.is_empty() || tip != confirmed {
+        let state = if let Some(plan) = load_pending(&repo).map_err(io::Error::other)? {
+            integration_status(plan)
+        } else if !entries.is_empty() || tip != confirmed {
             SyncStatus::Pending
         } else if tip.is_some() {
             SyncStatus::Synced
@@ -113,9 +118,14 @@ impl SavedChanges for Outgoing {
         let Some(wake) = &self.wake else { return };
         let mut progress = self.progress.lock().unwrap();
         progress.0 += 1;
-        progress.1 = if self.enqueue(progress.0, relative, contents).is_ok()
-            && wake.send(progress.0).is_ok()
-        {
+        if self.enqueue(progress.0, relative, contents).is_err() {
+            progress.1 = SyncStatus::QueueError;
+            return;
+        }
+        if matches!(progress.1, SyncStatus::Conflicted(_)) {
+            return;
+        }
+        progress.1 = if wake.send(progress.0).is_ok() {
             SyncStatus::Sending
         } else {
             SyncStatus::QueueError
@@ -140,7 +150,7 @@ impl SavedChanges for Outgoing {
     }
 
     fn status(&self) -> SyncStatus {
-        self.progress.lock().unwrap().1
+        self.progress.lock().unwrap().1.clone()
     }
 }
 
@@ -211,9 +221,55 @@ fn record(repo: &Repository, snapshot: &[u8]) -> Result<(), git2::Error> {
     Ok(())
 }
 
+fn integration_status(plan: PendingIntegration) -> SyncStatus {
+    match plan.outcome {
+        IntegrationOutcome::Conflicted { paths } => SyncStatus::Conflicted(
+            paths
+                .into_iter()
+                .map(|path| {
+                    String::from_utf8_lossy(&path)
+                        .chars()
+                        .map(|c| if c.is_control() { '�' } else { c })
+                        .collect()
+                })
+                .collect(),
+        ),
+        _ => SyncStatus::Rejected,
+    }
+}
+
+/// Fetch only the remote tip into a private tracking ref. No checkout, index
+/// update, forced push or changes to the user's FETCH_HEAD are necessary.
+fn inspect_rejection(repo: &Repository) -> Result<SyncStatus, git2::Error> {
+    const INCOMING: &str = "refs/embrace/incoming";
+    let outgoing = repo.refname_to_id(OUTBOX)?;
+    let configured = repo.find_remote("embrace")?;
+    let url = configured.pushurl()?.unwrap_or(configured.url()?);
+    if !super::github::supported_remote(url) {
+        return Ok(SyncStatus::Rejected);
+    }
+    let mut remote = repo.remote_anonymous(url)?;
+    let mut options = FetchOptions::new();
+    options
+        .remote_callbacks(super::github::agent_callbacks())
+        .download_tags(git2::AutotagOption::None)
+        .update_fetchhead(false);
+    remote.fetch(
+        &[&format!("+{DESTINATION}:{INCOMING}")],
+        Some(&mut options),
+        None,
+    )?;
+    let incoming = repo.refname_to_id(INCOMING)?;
+    Ok(protect_outgoing_conflicts(repo, outgoing, incoming)?
+        .map(integration_status)
+        .unwrap_or(SyncStatus::Rejected))
+}
+
 fn send_pending(repo: &Repository, queue: &Path, generation: u64) -> SyncStatus {
-    if !matches!(load_pending(repo), Ok(None)) {
-        return SyncStatus::Rejected;
+    match load_pending(repo) {
+        Ok(Some(plan)) => return integration_status(plan),
+        Err(_) => return SyncStatus::QueueError,
+        Ok(None) => (),
     }
     let Ok(ids) = queued(queue) else {
         return SyncStatus::Pending;
@@ -230,7 +286,9 @@ fn send_pending(repo: &Repository, queue: &Path, generation: u64) -> SyncStatus 
     match push(repo) {
         Ok(()) => SyncStatus::Synced,
         Err(error) => match error.code() {
-            ErrorCode::NotFastForward | ErrorCode::Conflict => SyncStatus::Rejected,
+            ErrorCode::NotFastForward | ErrorCode::Conflict => {
+                inspect_rejection(repo).unwrap_or(SyncStatus::Rejected)
+            }
             ErrorCode::Auth | ErrorCode::Certificate => SyncStatus::AccessDenied,
             _ => SyncStatus::Pending,
         },
@@ -258,7 +316,11 @@ fn push(repo: &Repository) -> Result<(), git2::Error> {
         remote.push(&[&format!("{OUTBOX}:{DESTINATION}")], Some(&mut options))?;
     }
     if rejected {
-        return Err(git2::Error::from_str("Remote rejected the update"));
+        return Err(git2::Error::new(
+            ErrorCode::Conflict,
+            git2::ErrorClass::Reference,
+            "Remote rejected the update",
+        ));
     }
     repo.reference(CONFIRMED, tip, true, "Confirm note push")?;
     Ok(())

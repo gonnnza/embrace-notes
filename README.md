@@ -46,6 +46,7 @@ Para crear tu primera nota, pulsá `n`, escribí `Ideas` y confirmá con `Enter`
 | Editor | `Ctrl+S` | Mostrar un recordatorio del atajo de guardado |
 | Editor | `Esc` | Volver a la lista o mostrar el aviso de cambios sin guardar |
 | Lista o editor | `F5` | Reintentar el envío de cambios guardados pendientes, sin guardar el borrador |
+| Lista o editor | `F6` | Consultar las rutas de las notas en conflicto |
 | Aviso de cambios | `Esc` / `d` | Seguir editando o descartar y continuar (volver a la lista o abrir la nota enlazada). Ninguna opción guarda. |
 
 La lista muestra las carpetas primero, con `/` al final del nombre. La cabecera indica la ruta desde la carpeta raíz. Para abrir `trabajo/reuniones/Ideas.md`, entrá en `trabajo/`, después en `reuniones/` y elegí `Ideas.md`. Al volver desde el editor seguís en la misma carpeta.
@@ -83,9 +84,13 @@ El [asistente inicial](#primera-vinculación-con-github) prepara la carpeta con 
 | Solo local | No hay un remoto `embrace` configurado o no se pudo registrar el envío. |
 | Guardado local · enviando | El archivo está en disco y se intenta enviar la versión guardada. |
 | Envío pendiente | La entrega no se confirmó. Los cambios se conservan al cerrar. Pulsá `F5` para reintentar sin volver a guardar. |
+| Envío rechazado | El remoto rechazó el envío. Una divergencia no implica necesariamente un conflicto de contenido. |
+| Conflicto | El envío está en pausa. `F6` muestra las rutas afectadas; usá las flechas para recorrerlas y `Esc` para volver. |
 | Cambios guardados sincronizados | El envío de los cambios guardados fue confirmado. Un borrador posterior sigue sin guardar. |
 
 Solo se registran las notas guardadas desde Embrace con el remoto configurado. El envío usa una referencia local independiente y apunta a `main` sin forzar ni incluir el área de preparación de Git. La recepción automática y el reintento al reconectar todavía no están conectados a la interfaz.
+
+Si el remoto avanzó, Embrace puede descargar la revisión para compararla en memoria sin reemplazar las notas visibles. Ante cambios incompatibles, conserva las versiones local y remota incluso al reiniciar. Podés seguir guardando localmente. `F5` no fuerza envíos ni resuelve conflictos; comparar y elegir una resolución desde el editor corresponde a RF-17.
 
 ## Desarrollo
 

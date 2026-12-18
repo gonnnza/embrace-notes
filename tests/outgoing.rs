@@ -7,6 +7,7 @@ use embrace_notes::application::editing::{
 };
 use embrace_notes::application::sync::SyncStatus;
 use embrace_notes::infrastructure::filesystem::Notebook;
+use embrace_notes::infrastructure::git::load_pending;
 use git2::{Repository, Signature};
 
 fn fixture() -> (tempfile::TempDir, Repository, Repository) {
@@ -169,10 +170,8 @@ fn rejected_push_does_not_overwrite_remote_or_undo_local_save() {
         )
         .unwrap();
     note.replace(&["Second".into()]).unwrap();
-    assert!(matches!(
-        finished(&book),
-        SyncStatus::Pending | SyncStatus::Rejected
-    ));
+    assert_eq!(finished(&book), SyncStatus::Rejected);
+    assert!(load_pending(&repo).unwrap().is_none());
     assert_eq!(bare.refname_to_id("refs/heads/main").unwrap(), changed);
     assert_eq!(fs::read(root.join("Ideas.md")).unwrap(), b"Second");
 }
@@ -207,4 +206,75 @@ fn retry_after_reopening_only_pushes_the_saved_snapshot() {
     assert_eq!(remote_text(&bare, "Ideas.md"), b"Saved");
     assert_eq!(fs::read(root.join("Ideas.md")).unwrap(), b"Saved");
     assert!(session.is_dirty(&draft));
+}
+
+#[test]
+fn incompatible_edits_preserve_both_versions_and_report_all_paths_after_restart() {
+    let (folder, repo, bare) = fixture();
+    let root = repo.workdir().unwrap();
+    fs::create_dir(root.join("work")).unwrap();
+    bare.set_head("refs/heads/main").unwrap();
+    let mut book = Notebook::open(root).unwrap();
+    book.enter("work").unwrap();
+    for name in ["A.md", "B.md"] {
+        book.note(name, true)
+            .unwrap()
+            .replace(&["Original".into()])
+            .unwrap();
+    }
+    assert_eq!(finished(&book), SyncStatus::Synced);
+    let other =
+        Repository::clone(bare.path().to_str().unwrap(), folder.path().join("other")).unwrap();
+    other.remote_rename("origin", "embrace").unwrap();
+    let mut second = Notebook::open(other.workdir().unwrap()).unwrap();
+    second.enter("work").unwrap();
+    let unavailable = folder.path().join("offline");
+    fs::rename(bare.path(), &unavailable).unwrap();
+    for name in ["A.md", "B.md"] {
+        book.note(name, false)
+            .unwrap()
+            .replace(&["Local".into()])
+            .unwrap();
+    }
+    assert_eq!(finished(&book), SyncStatus::Pending);
+    fs::rename(unavailable, bare.path()).unwrap();
+    for name in ["A.md", "B.md"] {
+        second
+            .note(name, false)
+            .unwrap()
+            .replace(&["Remote".into()])
+            .unwrap();
+    }
+    assert_eq!(finished(&second), SyncStatus::Synced);
+    let local = repo.refname_to_id("refs/embrace/outbox").unwrap();
+    let remote = bare.refname_to_id("refs/heads/main").unwrap();
+    assert!(book.retry_sync());
+    let expected = SyncStatus::Conflicted(vec!["work/A.md".into(), "work/B.md".into()].into());
+    assert_eq!(finished(&book), expected);
+    assert!(!book.retry_sync());
+    drop(book);
+    let reopened = Notebook::open(root).unwrap();
+    assert_eq!(reopened.sync_status(), expected);
+    let pending = load_pending(&repo).unwrap().unwrap();
+    assert_eq!((pending.local, pending.remote), (local, remote));
+    for name in ["work/A.md", "work/B.md"] {
+        assert_eq!(fs::read(root.join(name)).unwrap(), b"Local");
+        assert_eq!(remote_text(&bare, name), b"Remote");
+        for (revision, expected) in [(local, "Local"), (remote, "Remote")] {
+            let tree = repo.find_commit(revision).unwrap().tree().unwrap();
+            let entry = tree.get_path(Path::new(name)).unwrap();
+            assert_eq!(
+                repo.find_blob(entry.id()).unwrap().content(),
+                expected.as_bytes()
+            );
+        }
+    }
+    reopened
+        .note("Later.md", true)
+        .unwrap()
+        .replace(&["New save".into()])
+        .unwrap();
+    assert_eq!(reopened.sync_status(), expected);
+    assert_eq!(load_pending(&repo).unwrap().unwrap(), pending);
+    assert_eq!(bare.refname_to_id("refs/heads/main").unwrap(), remote);
 }

@@ -23,6 +23,25 @@ pub fn prepare_integration(
     repo: &Repository,
     incoming: Oid,
 ) -> Result<Option<PendingIntegration>, Error> {
+    prepare_between(repo, repo.head()?.peel_to_commit()?.id(), incoming, false)
+}
+
+/// The notes outbox can diverge even when the user's HEAD is unrelated or unborn.
+/// Only persist actual conflicts here; a compatible merge belongs to reception.
+pub(super) fn protect_outgoing_conflicts(
+    repo: &Repository,
+    outgoing: Oid,
+    incoming: Oid,
+) -> Result<Option<PendingIntegration>, Error> {
+    prepare_between(repo, outgoing, incoming, true)
+}
+
+fn prepare_between(
+    repo: &Repository,
+    local_id: Oid,
+    incoming: Oid,
+    conflicts_only: bool,
+) -> Result<Option<PendingIntegration>, Error> {
     if load_pending(repo)?.is_some() {
         return Err(Error::new(
             ErrorCode::Exists,
@@ -31,13 +50,16 @@ pub fn prepare_integration(
         ));
     }
 
-    let local = repo.head()?.peel_to_commit()?;
+    let local = repo.find_commit(local_id)?;
     let remote = repo.find_commit(incoming)?;
     if local.id() == remote.id() || repo.graph_descendant_of(local.id(), remote.id())? {
         return Ok(None);
     }
 
     let outcome = if repo.graph_descendant_of(remote.id(), local.id())? {
+        if conflicts_only {
+            return Ok(None);
+        }
         IntegrationOutcome::FastForward {
             tree: remote.tree_id(),
         }
@@ -57,6 +79,8 @@ pub fn prepare_integration(
             paths.sort_unstable();
             paths.dedup();
             IntegrationOutcome::Conflicted { paths }
+        } else if conflicts_only {
+            return Ok(None);
         } else {
             IntegrationOutcome::Merged {
                 tree: merged.write_tree_to(repo)?,

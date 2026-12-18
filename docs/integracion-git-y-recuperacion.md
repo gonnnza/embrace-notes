@@ -31,9 +31,11 @@ Un trabajador procesa las copias en orden. Crea commits en `refs/embrace/outbox`
 
 Al reabrir, una cola no vacía o una diferencia entre las referencias de envío y confirmación indica pendientes. Si durante el envío se guarda otra versión, la confirmación anterior no marca la nueva como sincronizada. El próximo `Ctrl+G` incluye los pendientes. Esta implementación no hace aún la recepción de DEC-04 ni los reintentos periódicos de DEC-05.
 
-## Reintento manual (RF-12)
+## Reintento manual y protección ante conflictos (RF-12 y RF-13)
 
 `F5` en la lista o en el editor vuelve a solicitar el envío pendiente al mismo trabajador. No crea una copia del editor ni lee el borrador. Si el envío está en curso o ya se confirmó, no se inicia otro.
+
+Cuando el remoto rechaza una actualización por divergencia, se descarga `main` en la referencia local `refs/embrace/incoming`. Se compara con `refs/embrace/outbox`, no con la rama activa del usuario. La comparación se realiza en memoria. Una divergencia compatible queda como envío rechazado, sin aplicar una integración automáticamente. Si hay conflictos, el registro de integración conserva las revisiones y las rutas relativas afectadas. `F6` permite consultar esas rutas, incluso después de reiniciar. La cola conserva los guardados posteriores sin sustituir el registro de conflicto. La resolución interactiva corresponde a `RF-17`.
 
 ## Recuperación
 
