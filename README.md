@@ -45,7 +45,7 @@ Para crear tu primera nota, pulsá `n`, escribí `Ideas` y confirmá con `Enter`
 | Editor | `Ctrl+O` | Seguir el enlace bajo el cursor |
 | Editor | `Ctrl+S` | Mostrar un recordatorio del atajo de guardado |
 | Editor | `Esc` | Volver a la lista o mostrar el aviso de cambios sin guardar |
-| Aviso de cambios | `Esc` / `d` | Seguir editando o descartar los cambios y volver a la lista |
+| Aviso de cambios | `Esc` / `d` | Seguir editando o descartar y continuar (volver a la lista o abrir la nota enlazada). Ninguna opción guarda. |
 
 La lista muestra las carpetas primero, con `/` al final del nombre. La cabecera indica la ruta desde la carpeta raíz. Para abrir `trabajo/reuniones/Ideas.md`, entrá en `trabajo/`, después en `reuniones/` y elegí `Ideas.md`. Al volver desde el editor seguís en la misma carpeta.
 

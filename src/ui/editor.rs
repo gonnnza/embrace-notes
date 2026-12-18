@@ -1,5 +1,5 @@
 use std::io::{self, stdout};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crossterm::event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode};
 use crossterm::event::{KeyEvent, KeyEventKind, KeyModifiers};
@@ -220,7 +220,6 @@ pub(super) fn edit_note(
     editor
         .editor
         .move_cursor(CursorMove::Jump(line.min(u16::MAX as usize) as u16, 0));
-    let mut pending = None;
     loop {
         let status = notebook.sync_status();
         terminal.draw(|frame| editor.render(frame, status))?;
@@ -230,48 +229,15 @@ pub(super) fn edit_note(
         if let Event::Key(key) = &event
             && !editor.session.confirming_exit()
             && key.modifiers == KeyModifiers::CONTROL
-            && matches!(key.code, KeyCode::Char('l' | 'o'))
+            && key.code == KeyCode::Char('l')
         {
-            if key.kind != KeyEventKind::Press {
-                continue;
+            if key.kind == KeyEventKind::Press
+                && let Some(target) = super::search::choose_link(terminal, notebook)?
+            {
+                editor.insert_link(&path, &target);
             }
-            if key.code == KeyCode::Char('l') {
-                if let Some(target) = super::search::choose_link(terminal, notebook)? {
-                    editor.insert_link(&path, &target);
-                }
-                continue;
-            }
-            let Some(target) = editor.link_target(&path) else {
-                continue;
-            };
-            if editor.is_dirty() {
-                if let Err(error) = notebook.open_relative(&target) {
-                    editor.show_link_error(&target, error);
-                    continue;
-                }
-                pending = Some(target);
-                editor.dispatch(EditorCommand::RequestExit);
-                continue;
-            }
-            pending = Some(target);
-        } else if !editor.handle(event) {
-            if !editor.session.confirming_exit() {
-                pending = None;
-            }
-            continue;
-        }
-        let Some(target) = pending.take() else {
+        } else if editor.handle_note_event(event, notebook, &mut path) {
             return Ok(());
-        };
-        match notebook.open_relative(&target) {
-            Ok(file) => {
-                path = target;
-                editor = NoteEditor::open(file, &path);
-            }
-            Err(error) => {
-                editor.dispatch(EditorCommand::ResumeEditing);
-                editor.show_link_error(&target, error);
-            }
         }
     }
 }
@@ -295,6 +261,7 @@ struct NoteEditor<S> {
     editor: TextArea<'static>,
     session: EditorSession<S>,
     notice: String,
+    pending_link: Option<PathBuf>,
 }
 
 impl NoteEditor<NoteFile> {
@@ -304,6 +271,53 @@ impl NoteEditor<NoteFile> {
             .editor
             .set_block(Block::bordered().title(format!(" {} ", path.display())));
         editor
+    }
+
+    fn handle_note_event(&mut self, event: Event, notebook: &Notebook, path: &mut PathBuf) -> bool {
+        let leave = if !self.session.confirming_exit()
+            && let Event::Key(key) = &event
+            && key.modifiers == KeyModifiers::CONTROL
+            && key.code == KeyCode::Char('o')
+        {
+            if key.kind != KeyEventKind::Press {
+                return false;
+            }
+            let Some(target) = self.link_target(path) else {
+                return false;
+            };
+            if self.is_dirty()
+                && let Err(error) = notebook.open_relative(&target)
+            {
+                self.show_link_error(&target, error);
+                return false;
+            }
+            self.pending_link = Some(target);
+            self.dispatch(EditorCommand::RequestExit)
+        } else {
+            self.handle(event)
+        };
+
+        if !leave {
+            if !self.session.confirming_exit() {
+                self.pending_link = None;
+            }
+            return false;
+        }
+        let Some(target) = self.pending_link.take() else {
+            return true;
+        };
+        // The destination may have changed while the confirmation was open.
+        match notebook.open_relative(&target) {
+            Ok(file) => {
+                *self = Self::open(file, &target);
+                *path = target;
+            }
+            Err(error) => {
+                self.dispatch(EditorCommand::ResumeEditing);
+                self.show_link_error(&target, error);
+            }
+        }
+        false
     }
 }
 
@@ -315,6 +329,7 @@ impl<S: CheckpointStore> NoteEditor<S> {
             session,
             editor,
             notice: String::new(),
+            pending_link: None,
         }
     }
 
@@ -329,7 +344,7 @@ impl<S: CheckpointStore> NoteEditor<S> {
         }
     }
 
-    fn link_target(&mut self, source: &Path) -> Option<std::path::PathBuf> {
+    fn link_target(&mut self, source: &Path) -> Option<PathBuf> {
         let ratatui_textarea::DataCursor(row, column) = self.editor.cursor();
         let Some(url) = link_at(self.editor.lines(), (row, column)) else {
             self.notice = "Colocá el cursor sobre un enlace Markdown.".into();
@@ -421,7 +436,12 @@ impl<S: CheckpointStore> NoteEditor<S> {
         frame.render_widget(&self.editor, editor);
 
         let message = if self.session.confirming_exit() {
-            "Cambios sin guardar: Esc vuelve al editor · d descarta y continúa".to_owned()
+            let discard = if self.pending_link.is_some() {
+                "d descartar y abrir la nota enlazada"
+            } else {
+                "d descartar y volver a la lista"
+            };
+            format!("Cambios sin guardar\nEsc seguir editando\n{discard}")
         } else {
             let state = if self.is_dirty() {
                 "Borrador modificado"
@@ -451,6 +471,112 @@ mod tests {
 
     fn key(code: KeyCode, modifiers: KeyModifiers) -> Event {
         Event::Key(KeyEvent::new(code, modifiers))
+    }
+
+    fn linked_notes() -> (tempfile::TempDir, Notebook, PathBuf, NoteEditor<NoteFile>) {
+        let folder = tempfile::tempdir().unwrap();
+        let source = PathBuf::from("Index.md");
+        std::fs::write(folder.path().join(&source), "[Ideas](Ideas.md)").unwrap();
+        std::fs::write(folder.path().join("Ideas.md"), "Target").unwrap();
+        let notebook = Notebook::open(folder.path()).unwrap();
+        let editor = NoteEditor::open(notebook.open_relative(&source).unwrap(), &source);
+        (folder, notebook, source, editor)
+    }
+
+    #[test]
+    fn following_a_link_with_unsaved_text_requires_explicit_discard() {
+        let (folder, notebook, mut path, mut editor) = linked_notes();
+        editor.handle(Event::Paste("Draft ".into()));
+        assert!(!editor.handle_note_event(
+            key(KeyCode::Char('o'), KeyModifiers::CONTROL),
+            &notebook,
+            &mut path,
+        ));
+        assert!(editor.session.confirming_exit());
+        assert_eq!(path, Path::new("Index.md"));
+
+        for letter in ['g', 's'] {
+            assert!(!editor.handle_note_event(
+                key(KeyCode::Char(letter), KeyModifiers::CONTROL),
+                &notebook,
+                &mut path,
+            ));
+        }
+        assert!(editor.session.confirming_exit());
+        assert!(!editor.handle_note_event(
+            key(KeyCode::Char('d'), KeyModifiers::NONE),
+            &notebook,
+            &mut path,
+        ));
+        assert!(!editor.session.confirming_exit());
+        assert_eq!(path, Path::new("Ideas.md"));
+        assert_eq!(editor.editor.lines(), ["Target"]);
+        assert_eq!(
+            std::fs::read_to_string(folder.path().join("Index.md")).unwrap(),
+            "[Ideas](Ideas.md)"
+        );
+    }
+
+    #[test]
+    fn canceling_link_navigation_keeps_the_draft_and_clears_the_destination() {
+        let (folder, notebook, mut path, mut editor) = linked_notes();
+        editor.handle(Event::Paste("Draft ".into()));
+        editor.handle_note_event(
+            key(KeyCode::Char('o'), KeyModifiers::CONTROL),
+            &notebook,
+            &mut path,
+        );
+        assert!(editor.session.confirming_exit());
+        assert!(!editor.handle_note_event(
+            key(KeyCode::Esc, KeyModifiers::NONE),
+            &notebook,
+            &mut path,
+        ));
+        assert!(!editor.session.confirming_exit());
+        assert_eq!(editor.editor.lines(), ["Draft [Ideas](Ideas.md)"]);
+        assert_eq!(path, Path::new("Index.md"));
+
+        assert!(!editor.handle_note_event(
+            key(KeyCode::Esc, KeyModifiers::NONE),
+            &notebook,
+            &mut path,
+        ));
+        assert!(editor.session.confirming_exit());
+        assert!(editor.handle_note_event(
+            key(KeyCode::Char('d'), KeyModifiers::NONE),
+            &notebook,
+            &mut path,
+        ));
+        assert_eq!(
+            std::fs::read_to_string(folder.path().join(&path)).unwrap(),
+            "[Ideas](Ideas.md)"
+        );
+    }
+
+    #[test]
+    fn a_link_target_removed_during_confirmation_does_not_discard_the_draft() {
+        let (folder, notebook, mut path, mut editor) = linked_notes();
+        editor.handle(Event::Paste("Draft ".into()));
+        editor.handle_note_event(
+            key(KeyCode::Char('o'), KeyModifiers::CONTROL),
+            &notebook,
+            &mut path,
+        );
+        assert!(editor.session.confirming_exit());
+        std::fs::remove_file(folder.path().join("Ideas.md")).unwrap();
+        assert!(!editor.handle_note_event(
+            key(KeyCode::Char('d'), KeyModifiers::NONE),
+            &notebook,
+            &mut path,
+        ));
+        assert!(!editor.session.confirming_exit());
+        assert!(editor.notice.contains("No existe"));
+        assert_eq!(path, Path::new("Index.md"));
+        assert_eq!(editor.editor.lines(), ["Draft [Ideas](Ideas.md)"]);
+        assert_eq!(
+            std::fs::read_to_string(folder.path().join(&path)).unwrap(),
+            "[Ideas](Ideas.md)"
+        );
     }
 
     #[test]
