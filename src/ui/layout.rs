@@ -168,18 +168,21 @@ impl Workspace {
     }
 
     fn sidebar(&mut self, ui: &mut Ui) -> io::Result<()> {
-        ui.horizontal(|ui| {
-            Frame::new()
-                .fill(ACCENT)
-                .corner_radius(8)
-                .inner_margin(6)
-                .show(ui, |ui| {
-                    ui.label(RichText::new(STACK).size(22.).color(ON_ACCENT));
-                });
-            ui.add_space(4.);
-            ui.label(heading("Embrace", 19.));
-        });
-        ui.add_space(14.);
+        egui::TopBottomPanel::bottom("sidebar_github")
+            .frame(Frame::NONE)
+            .exact_height(36.)
+            .show_inside(ui, |ui| {
+                if ui
+                    .add_sized(
+                        [36., 36.],
+                        Button::new(RichText::new(GITHUB_LOGO).size(18.)),
+                    )
+                    .on_hover_text("GitHub")
+                    .clicked()
+                {
+                    self.dialog = Some(Dialog::Sync);
+                }
+            });
         if row(ui, format!("{HOUSE}   Inicio"), self.page.is_none()) {
             self.navigate(Destination::Home)?;
         }
@@ -211,25 +214,11 @@ impl Workspace {
         {
             self.entries = self.book.up()?;
         }
-        let height = (ui.available_height() - 132.).max(60.);
         ScrollArea::vertical()
             .id_salt(self.book.current())
-            .max_height(height)
             .auto_shrink([false, false])
             .show(ui, |ui| self.entries(ui))
-            .inner?;
-        ui.separator();
-        if row(
-            ui,
-            format!(
-                "{GITHUB_LOGO}   {}",
-                self.account.as_deref().unwrap_or("GitHub")
-            ),
-            false,
-        ) {
-            self.dialog = Some(Dialog::Sync);
-        }
-        Ok(())
+            .inner
     }
 
     fn entries(&mut self, ui: &mut Ui) -> io::Result<()> {
