@@ -54,7 +54,7 @@ Para crear tu primera nota, pulsá `n`, escribí `Ideas` y confirmá con `Enter`
 | Editor | `Esc` | Volver a la lista o mostrar el aviso de cambios sin guardar |
 | Lista o editor | `F5` | Reintentar el envío de cambios guardados pendientes, sin guardar el borrador |
 | Lista o editor | `F4` | Consultar el remoto ahora |
-| Lista o editor | `F6` | Consultar las rutas de las notas en conflicto |
+| Lista o editor | `F6` | Resolver conflictos desde la lista o ver las rutas afectadas desde el editor |
 | Aviso de cambios | `Esc` / `d` | Seguir editando o descartar y continuar (volver a la lista o abrir la nota enlazada). Ninguna opción guarda. |
 
 La lista muestra las carpetas primero, con `/` al final del nombre. La cabecera indica la ruta desde la carpeta raíz. Para abrir `trabajo/reuniones/Ideas.md`, entrá en `trabajo/`, después en `reuniones/` y elegí `Ideas.md`. Al volver desde el editor seguís en la misma carpeta.
@@ -121,6 +121,8 @@ Solo se registran las notas guardadas desde Embrace con el remoto configurado. E
 ### Recepción y conflictos
 
 Embrace consulta `main` al iniciar y cada minuto mientras usás la lista o el editor. `F4` adelanta la consulta. Si un cambio remoto afecta tu borrador, la aplicación avisa y pospone la integración sin guardarlo. Ante cambios externos en disco, revisá los archivos antes de repetir la recepción. Si se interrumpe una integración, `F4` desde la lista permite confirmar la recuperación; se detiene si encuentra cambios inesperados.
+
+Para resolver un conflicto, pulsá `F6` **desde la lista**. Compará las versiones con `↑` y `↓`. Elegí `l` para la local, `r` para la remota o `b` para combinar y editar ambas. Si hay varias notas, `F2` pasa a la siguiente sin escribir en disco. En la última, `Ctrl+G` guarda el conjunto de resoluciones e intenta enviarlo. `Esc` vuelve a la comparación y otro `Esc` cancela el proceso.
 
 ## Desarrollo
 

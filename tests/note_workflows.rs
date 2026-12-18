@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use embrace_notes::application::editing::CheckpointStore;
 use embrace_notes::application::sync::SyncStatus;
 use embrace_notes::infrastructure::filesystem::Notebook;
+use embrace_notes::infrastructure::git::load_pending;
 use git2::Repository;
 
 #[test]
@@ -206,6 +207,44 @@ fn reopening_after_a_transient_send_failure_retries_only_the_saved_version() {
 }
 
 #[test]
+fn two_conflicts_can_select_different_sides_in_one_resolution() {
+    let (dir, first, second) = pair();
+    for name in ["A.md", "B.md"] {
+        save(&first, name, true, "Base");
+    }
+    assert_eq!(wait(&first), SyncStatus::Synced);
+    receive(&second);
+    for name in ["A.md", "B.md"] {
+        save(&first, name, false, "Remote");
+    }
+    assert_eq!(wait(&first), SyncStatus::Synced);
+    let remote = dir.path().join("remote");
+    let offline = dir.path().join("offline");
+    fs::rename(&remote, &offline).unwrap();
+    for name in ["A.md", "B.md"] {
+        save(&second, name, false, "Local");
+    }
+    assert_eq!(wait(&second), SyncStatus::Pending);
+    fs::rename(offline, remote).unwrap();
+    assert!(second.retry_sync());
+    assert!(matches!(wait(&second), SyncStatus::Conflicted(_)));
+    let conflicts = second.conflicts().unwrap();
+    assert_eq!(conflicts.len(), 2);
+    second
+        .resolve(&[
+            (conflicts[0].path.clone(), conflicts[0].local.clone()),
+            (conflicts[1].path.clone(), conflicts[1].remote.clone()),
+        ])
+        .unwrap();
+    assert_eq!(wait(&second), SyncStatus::Synced);
+    receive(&first);
+    for notebook in [&first, &second] {
+        assert_eq!(notebook.note("A.md", false).unwrap().lines(), ["Local"]);
+        assert_eq!(notebook.note("B.md", false).unwrap().lines(), ["Remote"]);
+    }
+}
+
+#[test]
 fn recovery_requires_confirmation_and_rechecks_all_files() {
     let (dir, first, second) = pair();
     save(&first, "A.md", true, "Base");
@@ -259,4 +298,35 @@ fn recovery_requires_confirmation_and_rechecks_all_files() {
         repo.find_reference("refs/embrace/integration/applying")
             .is_err()
     );
+}
+
+#[test]
+fn conflict_resolution_is_explicit_and_produces_a_two_parent_commit() {
+    let (dir, first, second) = pair();
+    save(&first, "A.md", true, "Base");
+    assert_eq!(wait(&first), SyncStatus::Synced);
+    receive(&second);
+    save(&first, "A.md", false, "Remote");
+    assert_eq!(wait(&first), SyncStatus::Synced);
+    save(&second, "A.md", false, "Local");
+    assert!(matches!(wait(&second), SyncStatus::Conflicted(_)));
+    let conflicts = second.conflicts().unwrap();
+    assert_eq!(conflicts[0].local.as_deref(), Some("Local"));
+    assert_eq!(conflicts[0].remote.as_deref(), Some("Remote"));
+    assert!(second.resolve(&[]).is_err());
+    assert_eq!(second.note("A.md", false).unwrap().lines(), ["Local"]);
+    second
+        .resolve(&[("A.md".into(), Some("Combined".into()))])
+        .unwrap();
+    assert_eq!(wait(&second), SyncStatus::Synced);
+    let repo = Repository::open(dir.path().join("second")).unwrap();
+    assert!(load_pending(&repo).unwrap().is_none());
+    let commit = repo
+        .find_reference("refs/embrace/outbox")
+        .unwrap()
+        .peel_to_commit()
+        .unwrap();
+    assert_eq!(commit.parent_count(), 2);
+    receive(&first);
+    assert_eq!(first.note("A.md", false).unwrap().lines(), ["Combined"]);
 }

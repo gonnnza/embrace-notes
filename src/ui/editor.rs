@@ -87,7 +87,7 @@ fn sync_shortcut(
                             .map_or("", String::as_str);
                         frame.render_widget(
                             Paragraph::new(format!(
-                                "Se conservaron ambas versiones. ↑ ↓ elegir · Esc volver\n{path}"
+                                "Ambas versiones conservadas. F6 en la lista para resolver · Esc volver\n{path}"
                             ))
                             .wrap(Wrap { trim: false }),
                             footer,
@@ -194,6 +194,17 @@ pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result
             continue;
         };
         if prompt.is_none() && key.kind == KeyEventKind::Press {
+            if key.code == KeyCode::F(6) && matches!(status, SyncStatus::Conflicted(_)) {
+                notice = match super::resolution::run(terminal, &notebook) {
+                    Ok(true) => {
+                        entries = notebook.list()?;
+                        "Resolución guardada localmente.".into()
+                    }
+                    Ok(false) => String::new(),
+                    Err(e) => e.to_string(),
+                };
+                continue;
+            }
             if key.code == KeyCode::F(4) && status == SyncStatus::Recovery {
                 if super::resolution::confirm_recovery(terminal)? {
                     notice = match notebook.apply_received() {

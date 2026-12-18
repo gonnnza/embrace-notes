@@ -37,9 +37,9 @@ Al reabrir, una cola no vacía o una diferencia entre las referencias de envío 
 
 Cuando el remoto rechaza una actualización por divergencia, se descarga `main` en la referencia local `refs/embrace/incoming`. Se compara con `refs/embrace/outbox`, no con la rama activa del usuario. Una divergencia compatible se puede integrar en el siguiente ciclo de recepción. Si hay conflictos, el registro conserva ambas revisiones y las rutas relativas afectadas. `F6` permite consultar esas rutas, incluso después de reiniciar. La cola conserva los guardados posteriores sin sustituir el registro de conflicto.
 
-## Recepción y diagnóstico (`RF-15`, `RF-24`)
+## Recepción, resolución y diagnóstico (`RF-15`, `RF-17`, `RF-24`)
 
-La descarga no modifica archivos visibles. Antes de aplicar se comprueba si cambia la nota activa y se pospone la integración si tiene un borrador. Se validan las rutas y el contenido anterior de cada archivo Markdown.
+La descarga no modifica archivos visibles. Antes de aplicar se comprueba si cambia la nota activa y se pospone la integración si tiene un borrador. Se validan las rutas y el contenido anterior de cada archivo Markdown. La comparación interactiva desde la lista (`F6`) permite elegir una versión o combinar y editar las dos. `Ctrl+G` confirma el conjunto y genera una integración con los dos padres sin forzar el envío.
 
 Los fallos de conexión identificados permiten reintentar con espera creciente. Ante errores de autenticación o certificado se indica revisar SSH; ante cambios incompatibles se ofrece la comparación. Los fallos ambiguos se muestran como pendientes sin reproducir mensajes del transporte que puedan incluir datos privados.
 
