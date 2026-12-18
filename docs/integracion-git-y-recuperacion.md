@@ -1,6 +1,6 @@
 # DEC-03: integración Git y recuperación ante interrupciones
 
-**Estado:** preparación local implementada con `git2`. SSH con agente validado contra el remoto y recuperación con confirmación acordada; transporte y aplicación pendientes. [Issue DEC-03](https://github.com/gonnnza/embrace-notes/issues/3).
+**Estado:** preparación local y envío implementados con `git2`. SSH con agente validado para lectura y recuperación con confirmación acordada; la aplicación de cambios recibidos sigue pendiente. [Issue DEC-03](https://github.com/gonnnza/embrace-notes/issues/3).
 
 ## Recomendación
 
@@ -22,6 +22,14 @@ Usar **una biblioteca Git embebida** sobre una copia local dedicada al repositor
 4. **Descargar antes de aplicar.** Separar `fetch` de la integración. Si el avance es lineal, preparar el árbol del commit entrante. Si hay divergencia, calcular la integración en un índice en memoria, fuera del índice y los archivos visibles. Si hay conflicto, conservar las revisiones local y remota y registrar las rutas afectadas. Aplicar es un paso separado: antes se debe validar que la rama y los archivos sigan en el estado esperado y que no se pise ningún borrador ni cambio local externo. Una resolución editada se guarda solo con `Ctrl+G`.
 
 La recepción automática se define en [DEC-04](recepcion-de-cambios.md) y el reintento automático de **envíos** pendientes tras fallos transitorios en [DEC-05](reintento-automatico.md).
+
+## Envío implementado (RF-08 y RF-09)
+
+La [configuración inicial](../README.md#envío-a-github) requiere un remoto `embrace` en la raíz de notas. Después de escribir la nota se registra una copia exacta de los bytes guardados y su ruta relativa en `embrace-outgoing/` dentro del directorio de metadatos Git. Si falla el guardado, no se registra un envío. Si falla el registro de la copia, se indica que la nota solo se guardó localmente.
+
+Un trabajador procesa las copias en orden. Crea commits en `refs/embrace/outbox` a partir de la versión anterior o de `refs/remotes/embrace/main` si existe al iniciar el historial. No usa el índice, la rama activa ni el búfer de edición. Cada copia se retira de la cola solo después de registrar su contenido. El envío a `refs/heads/main` no es forzado. Solo tras el éxito del transporte sin rechazo se actualiza `refs/embrace/confirmed`.
+
+Al reabrir, una cola no vacía o una diferencia entre las referencias de envío y confirmación indica pendientes. Si durante el envío se guarda otra versión, la confirmación anterior no marca la nueva como sincronizada. El próximo `Ctrl+G` incluye los pendientes. Esta implementación no hace aún la recepción de DEC-04 ni los reintentos periódicos de DEC-05.
 
 ## Recuperación
 
@@ -46,4 +54,4 @@ Se validó el acceso con `git2` 0.21 (características `ssh` y `vendored-libgit2
 
 - Con una clave autorizada cargada en un `ssh-agent` temporal, `Cred::ssh_key_from_agent("git")` completó un `fetch` de `refs/heads/main` desde el remoto actual del proyecto y la identidad del servidor se verificó contra `known_hosts`. Sin `known_hosts`, falló con error de certificado.
 - Sin agente o con una clave de prueba no autorizada, un callback que siempre devuelve `Cred::ssh_key_from_agent` vuelve a pedir credenciales indefinidamente (no terminó en 10 s). El futuro transporte debe limitar los intentos o comprobar la disponibilidad del agente y convertir el fallo en un error de acceso, sin bloquear ni perder los cambios pendientes. Al cortar tras el primer intento fallido, el `fetch` terminó con error controlado.
-- No se probó `push` para no modificar el remoto; el envío queda para su implementación.
+- El envío se probó con remotos Git locales temporales, incluidos fallos, rechazos y recuperación tras reabrir. No se hizo `push` a GitHub para validar el flujo.

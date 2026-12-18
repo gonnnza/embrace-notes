@@ -8,6 +8,7 @@ use embrace_notes::application::editing::{
     CheckpointStore, EditorCommand, EditorOutcome, EditorSession,
 };
 use embrace_notes::application::search::SearchField;
+use embrace_notes::application::sync::SyncStatus;
 use embrace_notes::domain::links::{link_at, markdown_link, resolve_link};
 use embrace_notes::infrastructure::filesystem::{Entry, NoteFile, Notebook};
 use ratatui::layout::{Constraint, Layout};
@@ -16,21 +17,48 @@ use ratatui::widgets::{Block, List, ListState, Paragraph, Wrap};
 use ratatui::{DefaultTerminal, Frame};
 use ratatui_textarea::{CursorMove, TextArea, WrapMode};
 
+fn sync_label(status: SyncStatus) -> &'static str {
+    match status {
+        SyncStatus::LocalOnly => "Solo local · sin remoto embrace",
+        SyncStatus::Ready => "Remoto configurado · sin envíos registrados",
+        SyncStatus::Sending => "Guardado local · enviando…",
+        SyncStatus::Synced => "Cambios guardados sincronizados",
+        SyncStatus::Pending => "Envío pendiente · revisá la conexión y el remoto",
+        SyncStatus::Rejected => "Envío pendiente · revisá los cambios remotos",
+        SyncStatus::AccessDenied => "Envío pendiente · revisá el acceso SSH",
+        SyncStatus::QueueError => {
+            "Solo local · no se pudo registrar el envío, revisá el repositorio"
+        }
+    }
+}
+
+fn next_event(status: SyncStatus) -> io::Result<Option<Event>> {
+    if status == SyncStatus::Sending && !event::poll(std::time::Duration::from_millis(150))? {
+        return Ok(None);
+    }
+    event::read().map(Some)
+}
+
 pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result<()> {
     let _paste = BracketedPaste::enable()?;
+    let github = notebook.linked_account();
     let mut entries = notebook.list()?;
     let mut selection = ListState::default().with_selected(Some(0));
     let mut title: Option<String> = None;
     let mut notice = String::new();
 
     loop {
+        let status = notebook.sync_status();
         terminal.draw(|frame| {
             let [list, footer] =
                 Layout::vertical([Constraint::Min(1), Constraint::Length(4)]).areas(frame.area());
-            let block = Block::bordered().title(format!(
+            let mut block = Block::bordered().title(format!(
                 " Embrace Notes · /{} ",
                 notebook.current().display()
             ));
+            if let Some(label) = &github {
+                block = block.title_bottom(format!(" GitHub · {label} "));
+            }
             if entries.is_empty() {
                 frame.render_widget(
                     Paragraph::new("Carpeta vacía · n para crear una nota").block(block),
@@ -51,11 +79,11 @@ pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result
                 None => "n nueva · ↑ ↓ elegir · Enter abrir · ← subir · Esc salir\n/ buscar título · Ctrl+F buscar contenido".to_owned(),
             };
             frame.render_widget(
-                Paragraph::new(format!("{help}\n{notice}")).wrap(Wrap { trim: false }),
+                Paragraph::new(format!("{help}\n{}\n{notice}", sync_label(status))).wrap(Wrap { trim: false }),
                 footer,
             );
         })?;
-        let Event::Key(key) = event::read()? else {
+        let Some(Event::Key(key)) = next_event(status)? else {
             continue;
         };
         if title.is_none() && key.kind == KeyEventKind::Press {
@@ -194,8 +222,11 @@ pub(super) fn edit_note(
         .move_cursor(CursorMove::Jump(line.min(u16::MAX as usize) as u16, 0));
     let mut pending = None;
     loop {
-        terminal.draw(|frame| editor.render(frame))?;
-        let event = event::read()?;
+        let status = notebook.sync_status();
+        terminal.draw(|frame| editor.render(frame, status))?;
+        let Some(event) = next_event(status)? else {
+            continue;
+        };
         if let Event::Key(key) = &event
             && !editor.session.confirming_exit()
             && key.modifiers == KeyModifiers::CONTROL
@@ -384,7 +415,7 @@ impl<S: CheckpointStore> NoteEditor<S> {
         }
     }
 
-    fn render(&self, frame: &mut Frame) {
+    fn render(&self, frame: &mut Frame, sync: SyncStatus) {
         let [editor, status] =
             Layout::vertical([Constraint::Min(1), Constraint::Length(4)]).areas(frame.area());
         frame.render_widget(&self.editor, editor);
@@ -398,7 +429,8 @@ impl<S: CheckpointStore> NoteEditor<S> {
                 "Sin cambios en el borrador"
             };
             format!(
-                "{state} · Ctrl+G guardar · Esc volver\nCtrl+L insertar enlace · Ctrl+O seguir enlace\n{}",
+                "{state} · Ctrl+G guardar · Esc volver\nCtrl+L insertar enlace · Ctrl+O seguir enlace\n{}\n{}",
+                sync_label(sync),
                 self.notice
             )
         };

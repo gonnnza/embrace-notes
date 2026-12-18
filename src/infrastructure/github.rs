@@ -1,0 +1,355 @@
+use std::io::Read;
+use std::net::{TcpStream, ToSocketAddrs};
+use std::path::Path;
+use std::time::Duration;
+
+use git2::{
+    Cred, CredentialType, Direction, ErrorCode, Remote, RemoteCallbacks, Repository,
+    RepositoryInitOptions,
+};
+use ssh2::{CheckResult, ExtendedData, KnownHostFileKind, Session};
+
+const HOST: &str = "github.com";
+const ACCOUNT_KEY: &str = "embrace.account";
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Setup {
+    FirstUse,
+    Configured,
+    Invalid,
+}
+
+fn github_path(url: &str) -> Option<&str> {
+    let path = url
+        .strip_prefix("git@github.com:")
+        .or_else(|| url.strip_prefix("ssh://git@github.com/"))?;
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    let (owner, _) = path.split_once('/')?;
+    Link::new(owner, path).ok()?;
+    Some(path)
+}
+
+pub(super) fn supported_remote(url: &str) -> bool {
+    github_path(url).is_some() || Path::new(url).is_absolute() || url.starts_with("file:///")
+}
+
+pub fn linked_account(root: &Path) -> Option<String> {
+    let repo = Repository::open(root).ok()?;
+    let remote = repo.find_remote("embrace").ok()?;
+    let path = github_path(remote.url().ok()?)?;
+    let config = repo
+        .config()
+        .ok()?
+        .open_level(git2::ConfigLevel::Local)
+        .ok()?;
+    let account = config.get_string(ACCOUNT_KEY).ok()?;
+    valid_login(&account).then(|| format!("@{account} · {path}"))
+}
+
+pub fn setup_state(root: &Path) -> Setup {
+    if !root.join(".git").exists() {
+        return Setup::FirstUse;
+    }
+    let Ok(repo) = Repository::open(root) else {
+        return Setup::Invalid;
+    };
+    let remote = match repo.find_remote("embrace") {
+        Ok(remote) => remote,
+        Err(e) if e.code() == ErrorCode::NotFound => {
+            return if repo.path().join("embrace-outgoing").exists() {
+                Setup::Invalid
+            } else {
+                Setup::FirstUse
+            };
+        }
+        Err(_) => return Setup::Invalid,
+    };
+    let Ok(url) = remote.url() else {
+        return Setup::Invalid;
+    };
+    // Keep explicitly configured local test repositories and existing SSH remotes usable.
+    if remote.pushurl().ok() != Some(None) || !supported_remote(url) {
+        return Setup::Invalid;
+    }
+    let Ok(config) = repo
+        .config()
+        .and_then(|config| config.open_level(git2::ConfigLevel::Local))
+    else {
+        return Setup::Invalid;
+    };
+    // Do not let global Git URL rewrites silently change the linked destination.
+    if config.get_string("remote.embrace.url").ok().as_deref() != Some(url)
+        || config
+            .get_string(ACCOUNT_KEY)
+            .is_ok_and(|account| !valid_login(&account))
+    {
+        return Setup::Invalid;
+    }
+    Setup::Configured
+}
+
+pub(super) fn agent_callbacks() -> RemoteCallbacks<'static> {
+    let mut callbacks = RemoteCallbacks::new();
+    let mut attempted = false;
+    callbacks.credentials(move |_, username, allowed| {
+        if attempted || !allowed.contains(CredentialType::SSH_KEY) {
+            return Err(git2::Error::new(
+                ErrorCode::Auth,
+                git2::ErrorClass::Ssh,
+                "SSH authentication failed",
+            ));
+        }
+        attempted = true;
+        Cred::ssh_key_from_agent(username.unwrap_or("git"))
+    });
+    callbacks
+}
+
+fn valid_login(value: &str) -> bool {
+    (1..=39).contains(&value.len())
+        && !value.starts_with('-')
+        && !value.ends_with('-')
+        && !value.contains("--")
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+fn parse_greeting(text: &str) -> Option<String> {
+    let (login, _) = text
+        .trim()
+        .strip_prefix("Hi ")?
+        .split_once("! You've successfully authenticated")?;
+    valid_login(login).then(|| login.to_owned())
+}
+
+/// Ask GitHub which account owns the key accepted from the local SSH agent.
+pub fn authenticate() -> Result<String, &'static str> {
+    let agent_error = "Cargá una clave de GitHub en el agente SSH y volvé a intentar.";
+    if std::env::var_os("SSH_AUTH_SOCK").is_none() {
+        return Err(agent_error);
+    }
+    let network = "No se pudo conectar a github.com por SSH. Revisá la red.";
+    let host_error = "No se pudo verificar github.com. Revisá ~/.ssh/known_hosts.";
+    let stream = (HOST, 22)
+        .to_socket_addrs()
+        .map_err(|_| network)?
+        .find_map(|addr| TcpStream::connect_timeout(&addr, Duration::from_secs(6)).ok())
+        .ok_or(network)?;
+    let mut ssh = Session::new().map_err(|_| network)?;
+    ssh.set_tcp_stream(stream);
+    ssh.set_timeout(10000);
+    ssh.handshake().map_err(|_| network)?;
+    let mut hosts = ssh.known_hosts().map_err(|_| host_error)?;
+    let file = std::env::home_dir()
+        .ok_or(host_error)?
+        .join(".ssh/known_hosts");
+    hosts
+        .read_file(&file, KnownHostFileKind::OpenSSH)
+        .map_err(|_| host_error)?;
+    let (key, _) = ssh.host_key().ok_or(host_error)?;
+    if !matches!(hosts.check(HOST, key), CheckResult::Match) {
+        return Err(host_error);
+    }
+    let mut agent = ssh.agent().map_err(|_| agent_error)?;
+    agent.connect().map_err(|_| agent_error)?;
+    agent.list_identities().map_err(|_| agent_error)?;
+    for identity in agent.identities().map_err(|_| agent_error)? {
+        if agent.userauth("git", &identity).is_ok() {
+            break;
+        }
+    }
+    if !ssh.authenticated() {
+        return Err(agent_error);
+    }
+    let mut channel = ssh.channel_session().map_err(|_| network)?;
+    channel
+        .handle_extended_data(ExtendedData::Merge)
+        .map_err(|_| network)?;
+    channel.shell().map_err(|_| network)?;
+    let mut greeting = String::new();
+    channel
+        .take(4096)
+        .read_to_string(&mut greeting)
+        .map_err(|_| network)?;
+    parse_greeting(&greeting).ok_or("GitHub no confirmó una cuenta personal para esta clave.")
+}
+
+#[derive(Clone)]
+pub struct Link {
+    account: String,
+    url: String,
+}
+
+impl Link {
+    pub fn new(account: &str, input: &str) -> Result<Self, &'static str> {
+        let invalid = "Usá un nombre de repositorio o propietario/repositorio.";
+        let input = input.trim();
+        let (owner, name) = input.split_once('/').unwrap_or((account, input));
+        if !valid_login(account)
+            || !valid_login(owner)
+            || !(1..=100).contains(&name.len())
+            || matches!(name, "." | "..")
+            || !name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+        {
+            return Err(invalid);
+        }
+        Ok(Self {
+            account: account.to_owned(),
+            url: format!("git@github.com:{owner}/{name}.git"),
+        })
+    }
+
+    /// Check write access without sending any objects or changing local configuration.
+    pub fn verify(&self) -> Result<Option<git2::Oid>, &'static str> {
+        let error =
+            "No se pudo comprobar el acceso de escritura. Revisá el repositorio y la clave SSH.";
+        let mut remote = Remote::create_detached(self.url.as_str()).map_err(|_| error)?;
+        let connection = remote
+            .connect_auth(Direction::Push, Some(agent_callbacks()), None)
+            .map_err(|_| error)?;
+        let heads = connection.list().map_err(|_| error)?;
+        let main = heads
+            .iter()
+            .find(|head| head.name() == "refs/heads/main")
+            .map(|head| head.oid());
+        if main.is_none()
+            && heads
+                .iter()
+                .any(|head| head.name().starts_with("refs/heads/"))
+        {
+            return Err("El repositorio no tiene una rama main. Elegí otro repositorio.");
+        }
+        Ok(main)
+    }
+
+    pub fn save(&self, root: &Path, main: Option<git2::Oid>) -> Result<(), &'static str> {
+        let error = "No se pudo guardar la vinculación. Revisá los permisos de la carpeta.";
+        if setup_state(root) != Setup::FirstUse {
+            return Err("Ya hay una configuración de Embrace. Revisala antes de cambiarla.");
+        }
+        if let Some(tip) = main {
+            let local = Repository::open(root)
+                .ok()
+                .and_then(|repo| repo.head().ok()?.target());
+            if local != Some(tip) {
+                return Err(
+                    "El remoto ya tiene contenido. Abrí una copia local actualizada de main o elegí un repositorio vacío.",
+                );
+            }
+        }
+        let repo = if root.join(".git").exists() {
+            Repository::open(root)
+        } else {
+            Repository::init_opts(
+                root,
+                RepositoryInitOptions::new()
+                    .initial_head("main")
+                    .no_reinit(true),
+            )
+        }
+        .map_err(|_| error)?;
+        let mut config = repo
+            .config()
+            .and_then(|config| config.open_level(git2::ConfigLevel::Local))
+            .map_err(|_| error)?;
+        config
+            .set_str(ACCOUNT_KEY, &self.account)
+            .map_err(|_| error)?;
+        if let Some(tip) = main {
+            repo.reference(
+                "refs/remotes/embrace/main",
+                tip,
+                false,
+                "Link notes repository",
+            )
+            .map_err(|_| error)?;
+        }
+        repo.remote("embrace", &self.url).map_err(|_| error)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_accepts_personal_account_greetings() {
+        assert_eq!(
+            parse_greeting("Hi test-user! You've successfully authenticated, but GitHub does not provide shell access.\n").as_deref(),
+            Some("test-user")
+        );
+        assert_eq!(parse_greeting("Permission denied"), None);
+        assert_eq!(
+            parse_greeting("Hi owner/repo! You've successfully authenticated"),
+            None
+        );
+    }
+
+    #[test]
+    fn first_link_is_local_to_the_notebook_and_survives_restart() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        std::fs::write(root.join("Ideas.md"), "Original").unwrap();
+        assert_eq!(setup_state(root), Setup::FirstUse);
+        Link::new("test-user", "team/notes")
+            .unwrap()
+            .save(root, None)
+            .unwrap();
+        assert_eq!(setup_state(root), Setup::Configured);
+        assert_eq!(
+            linked_account(root).as_deref(),
+            Some("@test-user · team/notes")
+        );
+        let repo = Repository::open(root).unwrap();
+        assert_eq!(
+            repo.find_remote("embrace").unwrap().url().unwrap(),
+            "git@github.com:team/notes.git"
+        );
+        assert!(repo.head().is_err());
+        assert_eq!(
+            std::fs::read_to_string(root.join("Ideas.md")).unwrap(),
+            "Original"
+        );
+        assert!(
+            Link::new("other", "other")
+                .unwrap()
+                .save(root, None)
+                .is_err()
+        );
+        assert_eq!(
+            linked_account(root).as_deref(),
+            Some("@test-user · team/notes")
+        );
+    }
+
+    #[test]
+    fn invalid_inputs_and_unrelated_remote_history_do_not_activate_sync() {
+        for input in [
+            "",
+            "../notes",
+            "team/",
+            "a/b/c",
+            "https://github.com/a/b",
+            "git@github.com:a/b.git",
+        ] {
+            assert!(Link::new("test-user", input).is_err());
+        }
+        let folder = tempfile::tempdir().unwrap();
+        let link = Link::new("test-user", "notes").unwrap();
+        assert_eq!(link.url, "git@github.com:test-user/notes.git");
+        assert!(
+            link.save(folder.path(), Some(git2::Oid::ZERO_SHA1))
+                .is_err()
+        );
+        assert!(!folder.path().join(".git").exists());
+        let repo = Repository::init(folder.path()).unwrap();
+        repo.remote("embrace", "https://github.com/team/notes")
+            .unwrap();
+        assert_eq!(setup_state(folder.path()), Setup::Invalid);
+        assert!(linked_account(folder.path()).is_none());
+    }
+}

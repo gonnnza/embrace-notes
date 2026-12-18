@@ -5,10 +5,10 @@ edition = "2024"
 
 [dependencies]
 crossterm = "0.29"
-git2 = { version = "0.21", features = ["vendored-libgit2"] }
+git2 = { version = "0.21", features = ["vendored-libgit2", "ssh"] }
 percent-encoding = "2"
 pulldown-cmark = { version = "0.13", default-features = false }
 ratatui = "0.30"
 ratatui-textarea = "0.9"
-
+ssh2 = "0.9"
 tempfile = "3"

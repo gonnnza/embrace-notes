@@ -61,6 +61,21 @@ Una vez compilado, ejecutá `./target/debug/embrace-notes` desde la raíz del pr
 
 El editor permite recorrer carpetas y subcarpetas y crear, buscar, enlazar y modificar notas Markdown en UTF-8. El navegador y la búsqueda omiten `.git` y los enlaces simbólicos.
 
+## Envío a GitHub
+
+Con un repositorio de notas configurado, `Ctrl+G` guarda primero en disco y después intenta enviar los cambios pendientes en segundo plano. El editor sigue disponible mientras se realiza el envío. La carpeta de notas debe ser la raíz de un repositorio Git con un remoto llamado **`embrace`**. Un remoto `origin` por sí solo no activa el envío.
+
+Para un repositorio de notas vacío, prepará la carpeta con `git init -b main` y agregá el remoto con `git remote add embrace git@github.com:USUARIO/REPOSITORIO.git`. Si el remoto ya tiene notas, partí de una copia local actualizada de `main`. Usá una clave autorizada cargada en el agente SSH.
+
+| Estado de los guardados | Significado |
+| --- | --- |
+| Solo local | No hay un remoto `embrace` configurado o no se pudo registrar el envío. |
+| Guardado local · enviando | El archivo está en disco y se intenta enviar la versión guardada. |
+| Envío pendiente | La entrega no se confirmó. Los cambios se conservan al cerrar y se vuelven a intentar con el siguiente `Ctrl+G`. |
+| Cambios guardados sincronizados | El envío de los cambios guardados fue confirmado. Un borrador posterior sigue sin guardar. |
+
+Solo se registran las notas guardadas desde Embrace con el remoto configurado. El envío usa una referencia local independiente y apunta a `main` sin forzar ni incluir el área de preparación de Git. La recepción automática y el reintento al reconectar todavía no están conectados a la interfaz.
+
 ## Desarrollo
 
 El proyecto usa [Ratatui](https://ratatui.rs/) para la interfaz, [Crossterm](https://docs.rs/crossterm/) para los eventos de terminal y [ratatui-textarea](https://docs.rs/ratatui-textarea/) para la edición. La integración Git usa [git2](https://docs.rs/git2/) con `libgit2` incluida.

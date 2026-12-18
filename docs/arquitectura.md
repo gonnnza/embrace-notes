@@ -65,7 +65,7 @@ La base actual de Cargo separa la interfaz (`ui/editor.rs`), la sesión de edici
 
 Por ejemplo, para `RF-06` y `RF-08`, la interfaz detecta `Ctrl+G`, la aplicación coordina el guardado y la infraestructura escribe en disco. Solo después de una escritura local exitosa se solicita el envío; ni la terminal ni Git guardan el borrador por su cuenta.
 
-`ratatui` y `crossterm` son candidatos para la interfaz; usar el ejecutable `git` es una propuesta de integración, no una decisión cerrada.
+La interfaz usa `ratatui`, `crossterm` y `ratatui-textarea`. El envío en segundo plano utiliza `git2` con `libgit2` incluida y SSH con agente; ver [integración y recuperación](integracion-git-y-recuperacion.md).
 
 ## 3. Modelo de datos y enlaces
 

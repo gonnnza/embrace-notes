@@ -65,7 +65,7 @@ Se había planteado guardar automáticamente al cambiar de nota y luego usar `Ct
 ## Propuestas por validar
 
 - **Identidad de notas:** evaluar un identificador interno estable y cómo usarlo para actualizar los enlaces al mover notas o carpetas; ver [DEC-02](formato-de-notas-y-enlaces.md).
-- **GitHub:** usar un repositorio privado y el Git instalado en el equipo, sin que la aplicación pida ni almacene un token propio.
+- **GitHub:** se recomienda un repositorio privado para las notas. La aplicación usa `git2` y no almacena un token propio.
 - **Estándares de desarrollo:** usar `rustfmt` y `clippy`, probar los flujos principales y mostrar errores que indiquen qué pasó y cómo seguir.
 
 ## Preguntas abiertas

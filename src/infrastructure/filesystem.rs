@@ -1,15 +1,19 @@
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use tempfile::NamedTempFile;
 
+use super::outgoing::Outgoing;
 use crate::application::editing::CheckpointStore;
 use crate::application::search::{Query, SearchField, SearchHit, SearchResults};
+use crate::application::sync::{SavedChanges, SyncStatus};
 
 pub struct Notebook {
     root: PathBuf,
     current: PathBuf,
+    outgoing: Rc<dyn SavedChanges>,
 }
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -42,6 +46,7 @@ impl Notebook {
             return Err(io::Error::other("Se esperaba una carpeta de notas"));
         }
         Ok(Self {
+            outgoing: Rc::new(Outgoing::open(&root)),
             root,
             current: PathBuf::new(),
         })
@@ -49,6 +54,14 @@ impl Notebook {
 
     pub fn current(&self) -> &Path {
         &self.current
+    }
+
+    pub fn sync_status(&self) -> SyncStatus {
+        self.outgoing.status()
+    }
+
+    pub fn linked_account(&self) -> Option<String> {
+        super::github::linked_account(&self.root)
     }
 
     pub fn enter(&mut self, folder: &str) -> io::Result<Vec<Entry>> {
@@ -185,6 +198,8 @@ impl Notebook {
             .map(str::to_owned)
             .collect();
         Ok(NoteFile {
+            outgoing: self.outgoing.clone(),
+            relative: folder.join(name),
             path,
             original,
             lines,
@@ -222,6 +237,8 @@ fn read_note(path: &Path) -> io::Result<String> {
 }
 
 pub struct NoteFile {
+    outgoing: Rc<dyn SavedChanges>,
+    relative: PathBuf,
     path: PathBuf,
     original: Option<String>,
     lines: Vec<String>,
@@ -259,6 +276,7 @@ impl CheckpointStore for NoteFile {
         } else {
             temp.persist_noclobber(&self.path)?;
         }
+        self.outgoing.saved(&self.relative, text.as_bytes());
         self.original = Some(text);
         self.lines = draft.to_vec();
         Ok(())
