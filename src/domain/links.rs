@@ -105,6 +105,7 @@ pub fn rewrite_folder_links(
     new_folder: &Path,
 ) -> Result<Option<String>, &'static str> {
     let relocated = |path: &Path| match path.strip_prefix(old_folder) {
+        Ok(suffix) if suffix.as_os_str().is_empty() => new_folder.to_path_buf(),
         Ok(suffix) => new_folder.join(suffix),
         Err(_) => path.to_path_buf(),
     };

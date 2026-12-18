@@ -224,6 +224,14 @@ fn valid_folder(name: &str) -> bool {
         && !name.chars().any(char::is_control)
 }
 
+pub(super) fn valid_note_path(path: &Path) -> bool {
+    let Some(path) = path.to_str() else {
+        return false;
+    };
+    let mut parts = path.rsplit('/');
+    parts.next().is_some_and(valid_name) && parts.all(valid_folder)
+}
+
 fn check_directory(path: &Path) -> io::Result<()> {
     if path.canonicalize()? != path || !path.is_dir() {
         return Err(io::Error::other(

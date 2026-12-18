@@ -36,7 +36,8 @@ Para crear tu primera nota, pulsá `n`, escribí `Ideas` y confirmá con `Enter`
 | Lista | `Supr` | Pedir confirmación para enviar la nota seleccionada a la papelera |
 | Lista | `F8` | Abrir la papelera y restaurar con `Enter` |
 | Lista | `c` | Crear una carpeta en la carpeta actual |
-| Lista | `r` sobre una carpeta | Renombrar la carpeta seleccionada |
+| Lista | `r` | Renombrar una nota o carpeta |
+| Lista | `m` | Mover la nota a una ruta relativa a la raíz |
 | Lista | `↑` / `↓` y `Enter` | Elegir y abrir una nota |
 | Lista | `Enter` o `→` sobre una carpeta | Entrar en la carpeta |
 | Lista | `←` o `Retroceso` | Subir un nivel sin salir de la carpeta raíz |
@@ -56,7 +57,7 @@ Para crear tu primera nota, pulsá `n`, escribí `Ideas` y confirmá con `Enter`
 
 La lista muestra las carpetas primero, con `/` al final del nombre. La cabecera indica la ruta desde la carpeta raíz. Para abrir `trabajo/reuniones/Ideas.md`, entrá en `trabajo/`, después en `reuniones/` y elegí `Ideas.md`. Al volver desde el editor seguís en la misma carpeta.
 
-Al renombrar una carpeta, Embrace actualiza los enlaces Markdown relativos de las notas guardadas que lo necesiten. La operación funciona sin conexión, no guarda borradores ni se sincroniza automáticamente con GitHub.
+Para mover una nota, seleccionala, pulsá `m` y escribí el destino completo, por ejemplo `trabajo/Ideas.md`. La carpeta debe existir y la ruta no puede estar ocupada. Al mover o renombrar, Embrace actualiza los enlaces Markdown relativos hacia y desde las notas afectadas. Son operaciones locales que no guardan borradores ni se envían automáticamente a GitHub.
 
 Las notas nuevas se crean en la carpeta actual al guardar por primera vez. La extensión `.md` se agrega si falta. Si el nombre ya está ocupado, Embrace te pide que elijas otro. Si falla la escritura o detecta que el archivo cambió en disco desde que lo abriste, muestra un error y conserva el borrador en el editor.
 

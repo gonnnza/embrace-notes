@@ -101,6 +101,7 @@ enum NameAction {
     NewNote,
     NewFolder,
     RenameFolder(String),
+    MoveNote(String),
 }
 
 pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result<()> {
@@ -144,10 +145,11 @@ pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result
                         NameAction::NewNote => "Nueva nota",
                         NameAction::NewFolder => "Nueva carpeta",
                         NameAction::RenameFolder(_) => "Renombrar carpeta",
+                        NameAction::MoveNote(_) => "Destino desde la raíz (carpeta/nombre.md)",
                     };
                     format!("{label}: {text}▏\nEnter confirmar · Esc cancelar")
                 }
-                None => "n nueva nota · c nueva carpeta · r renombrar carpeta\n↑ ↓ elegir · Enter abrir · ← subir · Esc salir\n/ buscar título · Ctrl+F buscar contenido\nSupr enviar a papelera · F8 recuperar".to_owned(),
+                None => "n nueva nota · c nueva carpeta · r renombrar · m mover nota\n↑ ↓ elegir · Enter abrir · ← subir · Esc salir\n/ buscar título · Ctrl+F buscar contenido\nSupr enviar a papelera · F8 recuperar".to_owned(),
             };
             frame.render_widget(
                 Paragraph::new(format!("{help}\n{}\n{notice}", sync_label(&status))).wrap(Wrap { trim: false }),
@@ -239,8 +241,26 @@ pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result
                 }
                 KeyCode::Enter => {
                     let name = input.trim();
+                    if let NameAction::MoveNote(old) = action {
+                        let target = if name.ends_with(".md") {
+                            name.to_owned()
+                        } else {
+                            format!("{name}.md")
+                        };
+                        match notebook.move_note(old, Path::new(&target)) {
+                            Ok(()) => {
+                                prompt = None;
+                                entries = notebook.list()?;
+                                let selected = entries.iter().position(|e| matches!(e, Entry::Note(n) if notebook.current().join(n) == Path::new(&target)));
+                                selection.select(Some(selected.unwrap_or(0)));
+                                notice = format!("Nota trasladada: {target}");
+                            }
+                            Err(error) => notice = error.to_string(),
+                        }
+                        continue;
+                    }
                     let folder_result = match action {
-                        NameAction::NewNote => None,
+                        NameAction::NewNote | NameAction::MoveNote(_) => None,
                         NameAction::NewFolder => Some(notebook.create_folder(name)),
                         NameAction::RenameFolder(old) => Some(notebook.rename_folder(old, name)),
                     };
@@ -285,13 +305,22 @@ pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result
                     prompt = Some((NameAction::NewFolder, String::new()));
                     continue;
                 }
-                KeyCode::Char('r') => {
-                    if let Some(Entry::Folder(name)) =
-                        entries.get(selection.selected().unwrap_or(0))
-                    {
-                        prompt = Some((NameAction::RenameFolder(name.clone()), String::new()));
-                    } else {
-                        notice = "Elegí una carpeta para renombrar".into();
+                KeyCode::Char('r' | 'm') => {
+                    match entries.get(selection.selected().unwrap_or(0)) {
+                        Some(Entry::Folder(name)) if key.code == KeyCode::Char('r') => {
+                            prompt = Some((NameAction::RenameFolder(name.clone()), String::new()));
+                        }
+                        Some(Entry::Note(name)) => {
+                            let prefix = if key.code == KeyCode::Char('r')
+                                && !notebook.current().as_os_str().is_empty()
+                            {
+                                format!("{}/", notebook.current().display())
+                            } else {
+                                String::new()
+                            };
+                            prompt = Some((NameAction::MoveNote(name.clone()), prefix));
+                        }
+                        _ => notice = "Elegí una nota para mover".into(),
                     }
                     continue;
                 }

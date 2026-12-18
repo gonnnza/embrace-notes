@@ -70,7 +70,7 @@ La interfaz usa `ratatui`, `crossterm` y `ratatui-textarea`. El envío en segund
 ## 3. Modelo de datos y enlaces
 
 - **Formato confirmado:** un archivo Markdown (`.md`) por nota. Se propone un identificador estable en sus metadatos. La ruta relativa a la raíz del repositorio distingue notas con el mismo título, tanto en la búsqueda como al elegir el destino de un enlace.
-- **Enlaces confirmados:** usar Markdown estándar con rutas relativas a la carpeta de la nota de origen. El renombrado local de carpetas recalcula los enlaces afectados en notas guardadas, sin usar identificadores internos ni tocar borradores. La identidad interna y el movimiento de notas siguen abiertos; ver [DEC-02](formato-de-notas-y-enlaces.md).
+- **Enlaces confirmados:** usar Markdown estándar con rutas relativas a la carpeta de la nota de origen. El renombrado local de carpetas y el traslado o renombrado de notas recalculan los enlaces afectados en notas guardadas, sin usar identificadores internos ni tocar borradores; ver [DEC-02](formato-de-notas-y-enlaces.md).
 - **Búsqueda local:** empezar con un índice en memoria, construido a partir de los archivos guardados. Actualizarlo al guardar, mover, eliminar o recibir cambios. Usar los enlaces indexados para calcular qué notas apuntan a la nota actual, sin necesitar conexión.
 - **Papelera (`RF-16`):** después de confirmar, se mueve el archivo local a una entrada independiente de `.embrace-trash/` con su ruta original. La restauración recrea las carpetas necesarias sin seguir enlaces simbólicos ni sobrescribir una ruta ocupada. La papelera se excluye de la navegación y de las consultas.
 - **Enlaces entrantes (`RF-20`):** al consultar una nota se recorren los Markdown locales guardados y se resuelven los enlaces desde la carpeta de cada origen. Cada nota que apunta al destino aparece una vez, por su ruta relativa. La consulta no requiere red ni un índice persistente.
@@ -106,6 +106,6 @@ La interfaz no permite que acciones como renombrar, mover, recibir cambios o rei
 ## 7. Decisiones técnicas abiertas
 
 - Frecuencia de consulta para la recepción automática ([DEC-04](recepcion-de-cambios.md)) y tiempos de espera del reintento automático de envíos ([DEC-05](reintento-automatico.md)).
-- Identidad interna de las notas y estrategia para actualizar enlaces al mover archivos: [DEC-02](formato-de-notas-y-enlaces.md).
+- Identidad estable de las notas al mover archivos fuera de Embrace: [DEC-02](formato-de-notas-y-enlaces.md).
 - Estrategia Git exacta para preparar, aplicar y recuperar una integración interrumpida: [propuesta de DEC-03](integracion-git-y-recuperacion.md).
 - Bibliotecas de terminal, requisitos del editor y plataformas soportadas: [evaluación y recomendación de DEC-01](terminal-y-editor.md).

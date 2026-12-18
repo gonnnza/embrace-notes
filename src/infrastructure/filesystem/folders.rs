@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use tempfile::{Builder, NamedTempFile};
 
-use super::{Entry, Notebook, check_directory, read_note, valid_folder};
+use super::{Entry, Notebook, check_directory, read_note, valid_folder, valid_name};
 use crate::domain::links::rewrite_folder_links;
 
 impl Notebook {
@@ -17,11 +17,33 @@ impl Notebook {
 
     pub fn rename_folder(&self, name: &str, new_name: &str) -> io::Result<()> {
         let source = self.folder_path(name)?;
-        let destination = self.folder_path(new_name)?;
+        self.folder_path(new_name)?;
         check_directory(&source)?;
         if name == new_name {
             return Ok(());
         }
+        self.relocate(&self.current.join(name), &self.current.join(new_name), true)
+    }
+
+    /// The destination is relative to the notebook root. Its parent must exist.
+    pub fn move_note(&self, name: &str, target: &Path) -> io::Result<()> {
+        if !valid_name(name) || !super::valid_note_path(target) {
+            return Err(io::Error::other(
+                "Usá una ruta relativa a la raíz, con extensión .md",
+            ));
+        }
+        let old = self.current.join(name);
+        self.open_relative(&old)?;
+        if old == target {
+            return Ok(());
+        }
+        self.relocate(&old, target, false)
+    }
+
+    fn relocate(&self, old: &Path, new: &Path, folder_move: bool) -> io::Result<()> {
+        let source = self.root.join(old);
+        let destination = self.root.join(new);
+        check_directory(destination.parent().unwrap())?;
         match destination.symlink_metadata() {
             Ok(_) => return Err(name_occupied()),
             Err(error) if error.kind() == io::ErrorKind::NotFound => (),
@@ -30,8 +52,6 @@ impl Notebook {
 
         let mut updates = Vec::new();
         let mut folders = vec![PathBuf::new()];
-        let old = self.current.join(name);
-        let new = self.current.join(new_name);
         while let Some(folder) = folders.pop() {
             for entry in self.entries_at(&folder)? {
                 match entry {
@@ -41,7 +61,7 @@ impl Notebook {
                         let path = self.root.join(&relative);
                         check_directory(path.parent().unwrap())?;
                         let original = read_note(&path)?;
-                        let updated = rewrite_folder_links(&original, &relative, &old, &new)
+                        let updated = rewrite_folder_links(&original, &relative, old, new)
                             .map_err(|error| {
                                 io::Error::other(format!("{}: {error}", relative.display()))
                             })?;
@@ -61,7 +81,12 @@ impl Notebook {
         }
         apply_rewrites(updates, || {
             check_directory(source.parent().unwrap())?;
-            check_directory(&source)?;
+            check_directory(destination.parent().unwrap())?;
+            if folder_move {
+                check_directory(&source)?;
+            } else if !source.symlink_metadata()?.is_file() {
+                return Err(io::Error::other("La nota cambió durante el traslado"));
+            }
             renameat_with(CWD, &source, CWD, &destination, RenameFlags::NOREPLACE)
                 .map_err(|error| folder_error(error.into()))
         })
