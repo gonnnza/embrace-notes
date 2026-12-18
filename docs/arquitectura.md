@@ -87,8 +87,8 @@ La interfaz no permite que acciones como renombrar, mover, recibir cambios o rei
 ## 5. Sincronización y conflictos
 
 - **Una operación Git por vez, fuera del ciclo de interfaz.** Un trabajo en segundo plano coordina Git y comunica resultados a la interfaz sin bloquear el editor.
-- **Envío:** después de `Ctrl+G`, se registran los cambios guardados de la aplicación y se intenta enviarlos. El reintento manual incluye cambios ya guardados, no el búfer del editor. Un fallo de red o acceso no deshace el guardado local.
-- **Recepción:** descargar y comparar versiones no implica reemplazar de inmediato la copia visible. Si un cambio remoto afecta una nota con edición local sin guardar, se conserva el búfer y se pospone la aplicación de ese cambio hasta resolver la situación.
+- **Envío:** después de `Ctrl+G`, se registran los cambios guardados de la aplicación y se intenta enviarlos. Ante fallos transitorios se reintenta automáticamente al reconectar, según [DEC-05](reintento-automatico.md). Ni el reintento automático ni el manual incluyen el búfer del editor. Un fallo de red o acceso no deshace el guardado local.
+- **Recepción:** se consultan cambios automáticamente en segundo plano al abrir Embrace y durante la sesión ([DEC-04](recepcion-de-cambios.md)). Descargar y comparar versiones no implica reemplazar de inmediato la copia visible. Si un cambio remoto afecta una nota con edición local sin guardar, se conserva el búfer y se pospone la aplicación de ese cambio hasta resolver la situación.
 - **Conflictos:** conservar las versiones local y remota para poder compararlas. La interfaz permite elegir una o combinar ambas; la resolución se guarda únicamente con `Ctrl+G`. No se usa envío forzado para resolver divergencias.
 - **Diagnóstico:** distinguir falta de conexión, problemas de acceso y conflictos cuando la causa pueda identificarse. Si Git no da información suficiente, mostrar un error de sincronización sin atribuirle una causa no comprobada. En todos los casos, indicar el próximo paso y conservar los cambios locales.
 
@@ -102,7 +102,7 @@ La interfaz no permite que acciones como renombrar, mover, recibir cambios o rei
 
 ## 7. Decisiones técnicas abiertas
 
-- Cuándo iniciar la recepción de cambios y si el envío debe reintentarse automáticamente al recuperar la conexión.
+- Frecuencia de consulta para la recepción automática ([DEC-04](recepcion-de-cambios.md)) y tiempos de espera del reintento automático de envíos ([DEC-05](reintento-automatico.md)).
 - Identidad interna de las notas y estrategia para actualizar enlaces al mover archivos: [DEC-02](formato-de-notas-y-enlaces.md).
 - Estrategia Git exacta para preparar, aplicar y recuperar una integración interrumpida. Debe preservar ambas versiones y evitar que un conflicto deje el espacio de notas a medio actualizar.
 - Bibliotecas de terminal, requisitos del editor y plataformas soportadas: [evaluación y recomendación de DEC-01](terminal-y-editor.md).

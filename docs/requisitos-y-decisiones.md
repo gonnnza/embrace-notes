@@ -34,7 +34,9 @@ Las cuatro funciones son obligatorias:
 - Navegar, leer, buscar, editar y guardar localmente no requieren conexión a Internet.
 - Si se intenta cambiar de nota o salir con cambios sin guardar, la aplicación ofrece volver a la edición o descartarlos explícitamente.
 - La configuración del repositorio se conserva entre sesiones. Se puede reintentar el envío manualmente sin volver a guardar una nota.
+- Si un envío queda pendiente por falta de conexión u otro fallo transitorio comprobado, Embrace lo reintenta automáticamente en segundo plano al reconectar. No insiste ante errores de acceso, divergencia, conflictos o fallos sin causa identificada. Ningún reintento guarda el borrador; ver [DEC-05](reintento-automatico.md).
 - La aplicación puede recibir cambios desde GitHub sin perder el texto que se está editando. Si hay un conflicto, conserva ambas versiones e indica qué notas están afectadas.
+- La recepción desde GitHub es automática al abrir Embrace y periódicamente mientras está abierto, sin bloquear el editor. Si el cambio afecta un borrador, se conserva el texto y se pospone la aplicación; ver [DEC-04](recepcion-de-cambios.md).
 - Los conflictos se pueden resolver desde la CLI comparando las versiones local y remota, eligiendo una o combinándolas. La resolución solo se guarda con `Ctrl+G`.
 - Si falla la sincronización, la CLI distingue entre falta de conexión, problemas de acceso al repositorio y conflictos. Indica cómo seguir y conserva los cambios guardados localmente.
 
@@ -64,7 +66,5 @@ Se había planteado guardar automáticamente al cambiar de nota y luego usar `Ct
 
 ## Preguntas abiertas
 
-- Además del reintento manual y del intento al guardar con `Ctrl+G`, ¿la aplicación reintenta automáticamente el envío cuando vuelve la conexión?
-- ¿Cuándo se reciben los cambios remotos?
 - ¿Qué tipos de notas serán los más frecuentes y cómo se organizarán?
 - ¿Hace falta una vista de grafo? No forma parte del alcance confirmado.
