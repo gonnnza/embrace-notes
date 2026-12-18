@@ -115,7 +115,7 @@ pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result
         let status = notebook.sync_status();
         terminal.draw(|frame| {
             let [list, footer] =
-                Layout::vertical([Constraint::Min(1), Constraint::Length(5)]).areas(frame.area());
+                Layout::vertical([Constraint::Min(1), Constraint::Length(6)]).areas(frame.area());
             let mut block = Block::bordered().title(format!(
                 " Embrace Notes · /{} ",
                 notebook.current().display()
@@ -147,7 +147,7 @@ pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result
                     };
                     format!("{label}: {text}▏\nEnter confirmar · Esc cancelar")
                 }
-                None => "n nueva nota · c nueva carpeta · r renombrar carpeta\n↑ ↓ elegir · Enter abrir · ← subir · Esc salir\n/ buscar título · Ctrl+F buscar contenido".to_owned(),
+                None => "n nueva nota · c nueva carpeta · r renombrar carpeta\n↑ ↓ elegir · Enter abrir · ← subir · Esc salir\n/ buscar título · Ctrl+F buscar contenido\nSupr enviar a papelera · F8 recuperar".to_owned(),
             };
             frame.render_widget(
                 Paragraph::new(format!("{help}\n{}\n{notice}", sync_label(&status))).wrap(Wrap { trim: false }),
@@ -168,6 +168,36 @@ pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result
             continue;
         };
         if prompt.is_none() && key.kind == KeyEventKind::Press {
+            if key.modifiers.is_empty() && matches!(key.code, KeyCode::Delete | KeyCode::F(8)) {
+                let index = selection.selected().unwrap_or(0);
+                notice = match key.code {
+                    KeyCode::Delete => {
+                        let Some(Entry::Note(name)) = entries.get(index) else {
+                            notice = "Seleccioná una nota para enviar a la papelera.".into();
+                            continue;
+                        };
+                        if !super::note_lists::confirm_trash(
+                            terminal,
+                            &notebook.current().join(name),
+                        )? {
+                            continue;
+                        }
+                        match notebook.trash_note(name) {
+                            Ok(()) => "Nota en la papelera · F8 recuperar".to_owned(),
+                            Err(error) => format!("No se pudo eliminar: {error}"),
+                        }
+                    }
+                    _ => super::note_lists::restore(terminal, &notebook)?,
+                };
+                match notebook.list() {
+                    Ok(updated) => {
+                        entries = updated;
+                        selection.select(Some(index.min(entries.len().saturating_sub(1))));
+                    }
+                    Err(error) => notice = error.to_string(),
+                }
+                continue;
+            }
             if sync_shortcut(terminal, &notebook, key)? {
                 notice.clear();
                 continue;

@@ -1,3 +1,6 @@
+mod trash;
+pub use trash::TrashedNote;
+
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -215,7 +218,7 @@ impl Notebook {
 }
 
 fn valid_folder(name: &str) -> bool {
-    !matches!(name, "" | "." | ".." | ".git")
+    !matches!(name, "" | "." | ".." | ".git" | trash::DIRECTORY)
         && !name.contains(['/', '\\'])
         && !name.chars().any(char::is_control)
 }

@@ -39,6 +39,7 @@ Para crear tu primera nota, pulsá `n`, escribí `Ideas` y confirmá con `Enter`
 | Lista | `←` o `Retroceso` | Subir un nivel sin salir de la carpeta raíz |
 | Lista | `/` | Buscar por título |
 | Lista | `Ctrl+F` | Buscar texto en las notas guardadas |
+| Lista | `Supr` / `F8` | Enviar a la papelera con confirmación o restaurar |
 | Lista | `Esc` | Salir de Embrace |
 | Nombre de la nota | `Enter` / `Esc` | Confirmar el nombre o cancelar |
 | Editor | `Ctrl+G` | Guardar la nota en disco |
