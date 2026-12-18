@@ -14,6 +14,7 @@ La [arquitectura propuesta](arquitectura.md) describe cómo se implementarían e
 - **Autenticación y recuperación:** la primera integración usa SSH con el agente del sistema, sin guardar credenciales en Embrace. Tras una interrupción al aplicar cambios, solo se continúa después de verificar que es seguro y recibir confirmación; ver [DEC-03](integracion-git-y-recuperacion.md).
 - **Formato de notas y enlaces:** un archivo Markdown (`.md`) por nota. Los enlaces usan Markdown estándar con rutas relativas a la carpeta de la nota de origen, por ejemplo `[Ideas](trabajo/Ideas.md)`. La identidad interna y la actualización de rutas se tratan en [DEC-02](formato-de-notas-y-enlaces.md).
 - **Estructura del código:** un solo proyecto Cargo, organizado por capas en `src/` y por funcionalidad dentro de cada capa. El [árbol de referencia](arquitectura.md#21-estructura-de-carpetas-confirmada) no obliga a crear módulos vacíos.
+- **Vista de grafo:** no se incluye en la primera versión. [DEC-07](vista-de-grafo.md) describe cuándo reconsiderarla.
 
 ## Navegación: alcance de la primera versión
 
@@ -47,6 +48,7 @@ Se había planteado guardar automáticamente al cambiar de nota y luego usar `Ct
 
 ## Organización de notas
 
+- La primera versión admite cuatro formas de organización combinables: notas sueltas con búsqueda, carpetas por tema o proyecto, diario con títulos por fecha y notas índice con enlaces. El diario y los índices se crean manualmente en Markdown, sin tipos ni estructuras obligatorias; ver [DEC-06](tipos-y-organizacion-de-notas.md).
 - Se pueden renombrar y mover notas sin romper los enlaces existentes ni guardar automáticamente cambios de edición pendientes.
 - Se pueden crear y renombrar carpetas sin romper los enlaces a las notas que contienen.
 - Las notas se pueden enviar a la papelera con confirmación y recuperar sin conexión sin sobrescribir otra nota.
@@ -67,5 +69,4 @@ Se había planteado guardar automáticamente al cambiar de nota y luego usar `Ct
 
 ## Preguntas abiertas
 
-- ¿Qué tipos de notas serán los más frecuentes y cómo se organizarán?
-- ¿Hace falta una vista de grafo? No forma parte del alcance confirmado.
+- ¿Qué tipos de notas serán los más frecuentes en el uso real? [DEC-06](tipos-y-organizacion-de-notas.md) propone ejemplos y preguntas para validarlo.
