@@ -16,6 +16,16 @@ cargo run --locked
 
 Sin argumentos, Embrace abre `~/Documentos/EmbraceNotes` y crea la carpeta si no existe. Para trabajar en otra carpeta existente, usá `cargo run --locked -- /ruta/a/tus/notas`.
 
+### Primera vinculación con GitHub
+
+La primera vez que abras una carpeta sin configurar, Embrace te pedirá vincular tu cuenta y el repositorio de notas. Pulsá `Esc` para trabajar solo en local. Si omitís la vinculación, el asistente vuelve a aparecer en el próximo inicio.
+
+1. Cargá en el agente SSH una clave autorizada en GitHub. La identidad de `github.com` debe estar verificada en `~/.ssh/known_hosts`.
+2. Pulsá `Enter` para identificar tu cuenta por SSH. Comprobá el usuario que muestra el asistente.
+3. Escribí el nombre de un repositorio de GitHub existente, por ejemplo `mis-notas`, o `propietario/repositorio`. Pulsá `Enter` para verificar el acceso y vincularlo. Para una carpeta nueva usá un repositorio vacío, sin README inicial.
+
+Embrace guarda el nombre de usuario y el remoto `embrace` en la configuración Git local de esa carpeta. Al volver a abrirla muestra la vinculación sin pedir acceso a la red. No solicita contraseñas ni tokens. Vincular no envía las notas existentes.
+
 ## Editor local
 
 Para crear tu primera nota, pulsá `n`, escribí `Ideas` y confirmá con `Enter`. Escribí unas líneas y pulsá `Ctrl+G`. Con la configuración predeterminada, el archivo queda en `~/Documentos/EmbraceNotes/Ideas.md`. Volvé a la lista con `Esc` y pulsá `Enter` para abrirlo de nuevo.
@@ -65,7 +75,7 @@ El editor permite recorrer carpetas y subcarpetas y crear, buscar, enlazar y mod
 
 Con un repositorio de notas configurado, `Ctrl+G` guarda primero en disco y después intenta enviar los cambios pendientes en segundo plano. El editor sigue disponible mientras se realiza el envío. La carpeta de notas debe ser la raíz de un repositorio Git con un remoto llamado **`embrace`**. Un remoto `origin` por sí solo no activa el envío.
 
-Para un repositorio de notas vacío, prepará la carpeta con `git init -b main` y agregá el remoto con `git remote add embrace git@github.com:USUARIO/REPOSITORIO.git`. Si el remoto ya tiene notas, partí de una copia local actualizada de `main`. Usá una clave autorizada cargada en el agente SSH.
+El [asistente inicial](#primera-vinculación-con-github) prepara la carpeta con `git2`. Si el repositorio ya tiene contenido en `main`, abrí una copia local actualizada de esa rama. Por ejemplo, podés clonarlo antes con `git clone --branch main git@github.com:USUARIO/REPOSITORIO.git /ruta/nueva` y abrir esa carpeta con Embrace para vincularla. El asistente no fusiona historiales ni reemplaza archivos.
 
 | Estado de los guardados | Significado |
 | --- | --- |

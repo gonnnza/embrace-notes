@@ -37,6 +37,7 @@ Las cuatro funciones son obligatorias:
 - Navegar, leer, buscar, editar y guardar localmente no requieren conexión a Internet.
 - Si se intenta cambiar de nota o salir con cambios sin guardar, la aplicación ofrece volver a la edición o descartarlos explícitamente.
 - La configuración del repositorio se conserva entre sesiones. Se puede reintentar el envío manualmente sin volver a guardar una nota.
+- **Primer inicio (`RF-10`):** cuando la carpeta de notas no está vinculada, Embrace ofrece identificar la cuenta mediante el agente SSH y vincular el repositorio de GitHub. `Esc` permite trabajar sin conexión. El usuario y el remoto `embrace` se recuerdan en la configuración Git local de esa carpeta, sin guardar credenciales ni incluirlas en las notas.
 - Si un envío queda pendiente por falta de conexión u otro fallo transitorio comprobado, Embrace lo reintenta automáticamente en segundo plano al reconectar. No insiste ante errores de acceso, divergencia, conflictos o fallos sin causa identificada. Ningún reintento guarda el borrador; ver [DEC-05](reintento-automatico.md).
 - La aplicación puede recibir cambios desde GitHub sin perder el texto que se está editando. Si hay un conflicto, conserva ambas versiones e indica qué notas están afectadas.
 - La recepción desde GitHub es automática al abrir Embrace y periódicamente mientras está abierto, sin bloquear el editor. Si el cambio afecta un borrador, se conserva el texto y se pospone la aplicación; ver [DEC-04](recepcion-de-cambios.md).
