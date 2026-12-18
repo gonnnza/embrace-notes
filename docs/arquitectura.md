@@ -105,4 +105,4 @@ La interfaz no permite que acciones como renombrar, mover, recibir cambios o rei
 - Cuándo iniciar la recepción de cambios y si el envío debe reintentarse automáticamente al recuperar la conexión.
 - Formato definitivo de los archivos y de los enlaces, incluida la legibilidad de los enlaces fuera de Embrace.
 - Estrategia Git exacta para preparar, aplicar y recuperar una integración interrumpida. Debe preservar ambas versiones y evitar que un conflicto deje el espacio de notas a medio actualizar.
-- Bibliotecas de terminal, requisitos del editor y plataformas soportadas.
+- Bibliotecas de terminal, requisitos del editor y plataformas soportadas: [evaluación y recomendación de DEC-01](terminal-y-editor.md).
