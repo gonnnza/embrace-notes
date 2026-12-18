@@ -28,7 +28,7 @@ En `Inicio.md`: `[Ideas del trabajo](trabajo/Ideas.md)`.
 | `trabajo/Ideas.md` pasa a `proyectos/Borrador.md` | Embrace actualizaría el destino del enlace en `Inicio.md` a `proyectos/Borrador.md`; la etiqueta y el ID no cambian. La misma regla aplica al renombrar una carpeta. Si se mueve la nota de origen, también hay que recalcular sus enlaces salientes. La operación no guarda el texto que sigue en edición (`RF-14`, `RF-18`). |
 | El destino no está disponible | Se indica que el destino no está disponible. No se busca un sustituto por título ni se crea otra nota automáticamente (`RF-05`). |
 | Dos archivos declaran el mismo ID | Se informa la ambigüedad y no se abre ninguno por ese enlace hasta resolverla. No se reasignan IDs automáticamente. |
-| Se consulta un enlace entrante | El índice local resuelve las rutas relativas de los enlaces guardados y agrupa las referencias por el ID de su destino (`RF-20`). |
+| Se consultan enlaces entrantes | La consulta local resuelve los enlaces Markdown guardados desde la carpeta de cada nota de origen y compara la ruta resultante con la de la nota abierta. No depende de IDs ni confunde títulos iguales (`RF-20`). |
 
 GitHub y Obsidian pueden usar enlaces Markdown relativos. Notion importa y exporta Markdown, pero no usa archivos `.md` como almacenamiento nativo; no se garantiza que un ciclo de importación y exportación conserve todos los enlaces y metadatos. La importación de archivos externos sin ID queda pendiente de definir; escanear el repositorio no debe reescribir archivos automáticamente.
 
