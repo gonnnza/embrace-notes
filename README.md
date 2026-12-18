@@ -8,18 +8,17 @@ Embrace Notes es un editor de notas Markdown para la terminal, escrito en Rust. 
 
 La plataforma inicial es **Linux x86_64**. Para compilar necesitás [Rust estable y Cargo](https://www.rust-lang.org/tools/install), un compilador de C y `make`. La primera compilación puede necesitar conexión para descargar dependencias.
 
-Desde la raíz del proyecto, creá una carpeta de prueba y abrila en el editor:
+Desde la raíz del proyecto, iniciá el editor:
 
 ```bash
-mkdir -p "$HOME/Notas"
-cargo run --locked -- "$HOME/Notas"
+cargo run --locked
 ```
 
-También podés pasar la ruta de una carpeta existente. Si omitís la ruta, Embrace abre el directorio actual.
+Sin argumentos, Embrace abre `~/Documentos/EmbraceNotes` y crea la carpeta si no existe. Para trabajar en otra carpeta existente, usá `cargo run --locked -- /ruta/a/tus/notas`.
 
 ## Editor local
 
-Para crear tu primera nota, pulsá `n`, escribí `Ideas` y confirmá con `Enter`. Escribí unas líneas y pulsá `Ctrl+G`. Con el ejemplo anterior, el archivo queda en `~/Notas/Ideas.md`. Volvé a la lista con `Esc` y pulsá `Enter` para abrirlo de nuevo.
+Para crear tu primera nota, pulsá `n`, escribí `Ideas` y confirmá con `Enter`. Escribí unas líneas y pulsá `Ctrl+G`. Con la configuración predeterminada, el archivo queda en `~/Documentos/EmbraceNotes/Ideas.md`. Volvé a la lista con `Esc` y pulsá `Enter` para abrirlo de nuevo.
 
 | Pantalla | Tecla | Acción |
 | --- | --- | --- |
@@ -54,9 +53,13 @@ En el editor, pulsá `Ctrl+L`, escribí parte del título y pulsá `Enter` para 
 
 Por ejemplo, desde `diario/Hoy.md` el enlace a `trabajo/Ideas.md` queda como `[Ideas](../trabajo/Ideas.md)`. Para abrirlo, colocá el cursor sobre el enlace y pulsá `Ctrl+O`. Si hay cambios pendientes, podés volver a la edición o descartarlos. Si falta el destino, Embrace avisa y conserva la nota abierta.
 
+## Trabajo sin conexión
+
+Una vez compilado, ejecutá `./target/debug/embrace-notes` desde la raíz del proyecto. No necesitás iniciar sesión ni activar un modo especial. Podés navegar, crear, abrir, editar, buscar y guardar notas aunque el remoto no esté disponible. Al volver a abrir Embrace, las notas guardadas con `Ctrl+G` siguen en la carpeta local.
+
 ## Estado del proyecto
 
-Se pueden recorrer carpetas y subcarpetas y editar notas Markdown locales. La búsqueda y los enlaces entre notas funcionan sin conexión.
+El editor permite recorrer carpetas y subcarpetas y crear, buscar, enlazar y modificar notas Markdown en UTF-8. El navegador y la búsqueda omiten `.git` y los enlaces simbólicos.
 
 ## Desarrollo
 
@@ -79,6 +82,14 @@ cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 ```
+
+Para comprobar RF-07 en Linux con la red aislada, después de descargar las dependencias y en un sistema que permita `unshare`:
+
+```bash
+unshare --user --map-root-user --net cargo test --locked --offline --test offline
+```
+
+La prueba usa notas ficticias y un remoto Git temporal inaccesible. Verifica que los cambios guardados sobrevivan al cierre y que se pueda buscar y editar la nota al volver a abrirla.
 
 ## Documentación
 

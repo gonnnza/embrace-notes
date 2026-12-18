@@ -19,6 +19,23 @@ pub enum Entry {
 }
 
 impl Notebook {
+    pub fn open_default() -> io::Result<Self> {
+        Self::open(&Self::default_root()?)
+    }
+
+    pub fn default_root() -> io::Result<PathBuf> {
+        let home = std::env::home_dir()
+            .ok_or_else(|| io::Error::other("No se encontró la carpeta personal"))?;
+        let root = home.join("Documentos").join("EmbraceNotes");
+        fs::create_dir_all(&root).map_err(|error| {
+            io::Error::new(
+                error.kind(),
+                format!("No se pudo crear {}: {error}", root.display()),
+            )
+        })?;
+        Ok(root)
+    }
+
     pub fn open(root: &Path) -> io::Result<Self> {
         let root = root.canonicalize()?;
         if !root.is_dir() {

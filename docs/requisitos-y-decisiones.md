@@ -29,6 +29,7 @@ Las cuatro funciones son obligatorias:
 
 ## Guardado y sincronización
 
+- **Carpeta local predeterminada:** al iniciar sin argumentos, Embrace crea `~/Documentos/EmbraceNotes` si hace falta y abre esa carpeta. Se puede indicar otra carpeta existente al iniciar. Abrir el editor no crea archivos de notas.
 - **`Ctrl+G` es la única forma de guardar una nota.** No se guarda automáticamente al cambiar de nota ni al salir. `Ctrl+S` no guarda.
 - Al presionar `Ctrl+G`, primero se guarda la nota en el equipo. Si hay conexión, se intenta subir a GitHub los cambios guardados pendientes.
 - Si no hay conexión o falla el envío, el guardado local se conserva y los cambios quedan pendientes. La interfaz distingue entre guardado local pendiente de sincronización y sincronización exitosa.
