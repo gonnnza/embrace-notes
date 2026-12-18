@@ -8,6 +8,7 @@ use embrace_notes::application::editing::{
     CheckpointStore, EditorCommand, EditorOutcome, EditorSession,
 };
 use embrace_notes::application::search::SearchField;
+use embrace_notes::domain::links::{link_at, markdown_link, resolve_link};
 use embrace_notes::infrastructure::filesystem::{Entry, NoteFile, Notebook};
 use ratatui::layout::{Constraint, Layout};
 use ratatui::style::{Color, Style};
@@ -156,7 +157,13 @@ pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result
         match notebook.note(&name, title.is_some()) {
             Ok(file) => {
                 title = None;
-                edit_note(terminal, file, &notebook.current().join(&name), 0)?;
+                edit_note(
+                    terminal,
+                    &notebook,
+                    file,
+                    &notebook.current().join(&name),
+                    0,
+                )?;
                 match notebook.list() {
                     Ok(updated) => {
                         entries = updated;
@@ -175,18 +182,65 @@ pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result
 
 pub(super) fn edit_note(
     terminal: &mut DefaultTerminal,
+    notebook: &Notebook,
     file: NoteFile,
     path: &Path,
     line: usize,
 ) -> io::Result<()> {
-    let mut editor = NoteEditor::open(file, path);
+    let mut path = path.to_owned();
+    let mut editor = NoteEditor::open(file, &path);
     editor
         .editor
         .move_cursor(CursorMove::Jump(line.min(u16::MAX as usize) as u16, 0));
+    let mut pending = None;
     loop {
         terminal.draw(|frame| editor.render(frame))?;
-        if editor.handle(event::read()?) {
+        let event = event::read()?;
+        if let Event::Key(key) = &event
+            && !editor.session.confirming_exit()
+            && key.modifiers == KeyModifiers::CONTROL
+            && matches!(key.code, KeyCode::Char('l' | 'o'))
+        {
+            if key.kind != KeyEventKind::Press {
+                continue;
+            }
+            if key.code == KeyCode::Char('l') {
+                if let Some(target) = super::search::choose_link(terminal, notebook)? {
+                    editor.insert_link(&path, &target);
+                }
+                continue;
+            }
+            let Some(target) = editor.link_target(&path) else {
+                continue;
+            };
+            if editor.is_dirty() {
+                if let Err(error) = notebook.open_relative(&target) {
+                    editor.show_link_error(&target, error);
+                    continue;
+                }
+                pending = Some(target);
+                editor.dispatch(EditorCommand::RequestExit);
+                continue;
+            }
+            pending = Some(target);
+        } else if !editor.handle(event) {
+            if !editor.session.confirming_exit() {
+                pending = None;
+            }
+            continue;
+        }
+        let Some(target) = pending.take() else {
             return Ok(());
+        };
+        match notebook.open_relative(&target) {
+            Ok(file) => {
+                path = target;
+                editor = NoteEditor::open(file, &path);
+            }
+            Err(error) => {
+                editor.dispatch(EditorCommand::ResumeEditing);
+                editor.show_link_error(&target, error);
+            }
         }
     }
 }
@@ -235,6 +289,34 @@ impl<S: CheckpointStore> NoteEditor<S> {
 
     fn is_dirty(&self) -> bool {
         self.session.is_dirty(self.editor.lines())
+    }
+
+    fn insert_link(&mut self, source: &Path, target: &Path) {
+        if let Some(link) = markdown_link(source, target) {
+            self.editor.insert_str(link);
+            self.notice = "Enlace insertado · Ctrl+G para guardar".into();
+        }
+    }
+
+    fn link_target(&mut self, source: &Path) -> Option<std::path::PathBuf> {
+        let ratatui_textarea::DataCursor(row, column) = self.editor.cursor();
+        let Some(url) = link_at(self.editor.lines(), (row, column)) else {
+            self.notice = "Colocá el cursor sobre un enlace Markdown.".into();
+            return None;
+        };
+        let target = resolve_link(source, &url);
+        if target.is_none() {
+            self.notice = "El enlace no apunta a una nota .md dentro de la carpeta raíz.".into();
+        }
+        target
+    }
+
+    fn show_link_error(&mut self, target: &Path, error: io::Error) {
+        self.notice = if error.kind() == io::ErrorKind::NotFound {
+            format!("No existe la nota de destino: {}", target.display())
+        } else {
+            format!("No se pudo abrir {}: {error}", target.display())
+        };
     }
 
     fn handle(&mut self, event: Event) -> bool {
@@ -308,7 +390,7 @@ impl<S: CheckpointStore> NoteEditor<S> {
         frame.render_widget(&self.editor, editor);
 
         let message = if self.session.confirming_exit() {
-            "Cambios sin guardar: Esc vuelve al editor · d descarta y vuelve a la lista".to_owned()
+            "Cambios sin guardar: Esc vuelve al editor · d descarta y continúa".to_owned()
         } else {
             let state = if self.is_dirty() {
                 "Borrador modificado"
@@ -316,7 +398,7 @@ impl<S: CheckpointStore> NoteEditor<S> {
                 "Sin cambios en el borrador"
             };
             format!(
-                "{state} · Ctrl+G guardar · Esc volver a la lista\n{}",
+                "{state} · Ctrl+G guardar · Esc volver\nCtrl+L insertar enlace · Ctrl+O seguir enlace\n{}",
                 self.notice
             )
         };
@@ -337,6 +419,35 @@ mod tests {
 
     fn key(code: KeyCode, modifiers: KeyModifiers) -> Event {
         Event::Key(KeyEvent::new(code, modifiers))
+    }
+
+    #[test]
+    fn links_are_only_persisted_by_manual_save_and_missing_targets_are_reported() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        std::fs::create_dir(root.join("work")).unwrap();
+        std::fs::write(root.join("work/Ideas.md"), "Work").unwrap();
+        std::fs::write(root.join("Ideas.md"), "Personal").unwrap();
+        let notebook = Notebook::open(root).unwrap();
+        let source = Path::new("Index.md");
+        let target = Path::new("work/Ideas.md");
+        let mut editor = NoteEditor::open(notebook.note("Index.md", true).unwrap(), source);
+        editor.insert_link(source, target);
+        assert!(editor.is_dirty());
+        assert!(!root.join(source).exists());
+        let selected = editor.link_target(source).unwrap();
+        assert_eq!(notebook.open_relative(&selected).unwrap().lines(), ["Work"]);
+        editor.handle(key(KeyCode::Char('g'), KeyModifiers::CONTROL));
+        assert_eq!(
+            std::fs::read_to_string(root.join(source)).unwrap(),
+            "[Ideas](work/Ideas.md)"
+        );
+        std::fs::remove_file(root.join(target)).unwrap();
+        let error = notebook.open_relative(&selected).err().unwrap();
+        editor.show_link_error(&selected, error);
+        assert!(editor.notice.contains("No existe"));
+        assert!(!root.join(target).exists());
+        assert_eq!(editor.editor.lines(), ["[Ideas](work/Ideas.md)"]);
     }
 
     #[test]

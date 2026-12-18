@@ -32,6 +32,8 @@ Para crear tu primera nota, pulsá `n`, escribí `Ideas` y confirmá con `Enter`
 | Lista | `Esc` | Salir de Embrace |
 | Nombre de la nota | `Enter` / `Esc` | Confirmar el nombre o cancelar |
 | Editor | `Ctrl+G` | Guardar la nota en disco |
+| Editor | `Ctrl+L` | Buscar una nota para insertar un enlace |
+| Editor | `Ctrl+O` | Seguir el enlace bajo el cursor |
 | Editor | `Ctrl+S` | Mostrar un recordatorio del atajo de guardado |
 | Editor | `Esc` | Volver a la lista o mostrar el aviso de cambios sin guardar |
 | Aviso de cambios | `Esc` / `d` | Seguir editando o descartar los cambios y volver a la lista |
@@ -46,9 +48,15 @@ Desde la lista, pulsá `/` para buscar por parte del título (nombre sin `.md`) 
 
 Elegí una coincidencia con `↑` o `↓` y pulsá `Enter` para abrirla. Los resultados muestran la ruta relativa y, para contenido, la línea y un fragmento. Con `Esc` volvés a los resultados y con otro `Esc` regresás a la carpeta original.
 
+## Enlaces entre notas
+
+En el editor, pulsá `Ctrl+L`, escribí parte del título y pulsá `Enter` para buscar. Elegí el destino por su ruta con `↑` o `↓` y confirmá con `Enter`. `Esc` cancela la selección. El enlace se inserta en el borrador y solo se guarda con `Ctrl+G`.
+
+Por ejemplo, desde `diario/Hoy.md` el enlace a `trabajo/Ideas.md` queda como `[Ideas](../trabajo/Ideas.md)`. Para abrirlo, colocá el cursor sobre el enlace y pulsá `Ctrl+O`. Si hay cambios pendientes, podés volver a la edición o descartarlos. Si falta el destino, Embrace avisa y conserva la nota abierta.
+
 ## Estado del proyecto
 
-Se pueden recorrer carpetas y subcarpetas y editar notas Markdown locales. La búsqueda es local. El seguimiento de enlaces está [planificado](docs/requisitos-funcionales.md).
+Se pueden recorrer carpetas y subcarpetas y editar notas Markdown locales. La búsqueda y los enlaces entre notas funcionan sin conexión.
 
 ## Desarrollo
 

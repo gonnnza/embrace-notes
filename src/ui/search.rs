@@ -1,4 +1,5 @@
 use std::io;
+use std::path::PathBuf;
 
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use embrace_notes::application::search::{Query, SearchField, SearchResults};
@@ -13,9 +14,25 @@ pub(super) fn run(
     notebook: &Notebook,
     field: SearchField,
 ) -> io::Result<()> {
-    let label = match field {
-        SearchField::Title => "Buscar por título",
-        SearchField::Content => "Buscar en el contenido",
+    search(terminal, notebook, Some(field)).map(|_| ())
+}
+
+pub(super) fn choose_link(
+    terminal: &mut DefaultTerminal,
+    notebook: &Notebook,
+) -> io::Result<Option<PathBuf>> {
+    search(terminal, notebook, None)
+}
+
+fn search(
+    terminal: &mut DefaultTerminal,
+    notebook: &Notebook,
+    mode: Option<SearchField>,
+) -> io::Result<Option<PathBuf>> {
+    let (label, action, field) = match mode {
+        Some(SearchField::Title) => ("Buscar por título", "abrir", SearchField::Title),
+        Some(SearchField::Content) => ("Buscar en el contenido", "abrir", SearchField::Content),
+        None => ("Enlazar nota por título", "enlazar", SearchField::Title),
     };
     let mut input = String::new();
     let mut results: Option<SearchResults> = None;
@@ -50,7 +67,7 @@ pub(super) fn run(
                         .highlight_style(Style::default().fg(Color::Cyan));
                     frame.render_stateful_widget(list, body, &mut selection);
                     status = format!(
-                        "{} resultados · ↑ ↓ elegir · Enter abrir · Esc volver",
+                        "{} resultados · ↑ ↓ elegir · Enter {action} · Esc volver",
                         found.hits.len()
                     );
                 }
@@ -75,7 +92,7 @@ pub(super) fn run(
                         .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
             {
                 match key.code {
-                    KeyCode::Esc => return Ok(()),
+                    KeyCode::Esc => return Ok(None),
                     KeyCode::Char(c) => input.push(c),
                     KeyCode::Backspace => {
                         input.pop();
@@ -96,10 +113,15 @@ pub(super) fn run(
                         error.clear();
                         let index = selection.selected().unwrap_or(0);
                         if let Some(hit) = results.as_ref().and_then(|r| r.hits.get(index)) {
+                            if mode.is_none() {
+                                return Ok(Some(hit.path.clone()));
+                            }
                             match notebook.open_result(hit) {
                                 Ok(file) => {
                                     let line = hit.line.as_ref().map_or(0, |(number, _)| *number);
-                                    super::editor::edit_note(terminal, file, &hit.path, line)?;
+                                    super::editor::edit_note(
+                                        terminal, notebook, file, &hit.path, line,
+                                    )?;
                                 }
                                 Err(err) => {
                                     results = None;
