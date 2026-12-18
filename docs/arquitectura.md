@@ -1,0 +1,75 @@
+# Arquitectura propuesta de Embrace
+
+**Estado:** propuesta para revisar antes de implementar.
+
+**Alcance:** [requisitos funcionales](requisitos-funcionales.md) y [decisiones del proyecto](requisitos-y-decisiones.md).
+
+## 1. Enfoque
+
+Embrace será una aplicación interactiva de terminal en Rust. Las operaciones diarias leen y escriben en una copia local; GitHub es el repositorio central, no un requisito para abrir o editar notas. La interfaz separa tres estados: **edición sin guardar**, **guardado local con sincronización pendiente** y **sincronizado**.
+
+```text
+Interfaz de terminal: navegador, editor, búsqueda y estado
+                          │
+                 Casos de uso y sesión
+                          │
+       ┌──────────────────┼──────────────────┐
+       │                  │                  │
+ Reglas de notas      Archivos locales   Adaptador Git
+ y enlaces            e índice local          │
+                                           GitHub
+```
+
+## 2. Componentes
+
+| Componente | Responsabilidad |
+| --- | --- |
+| Interfaz de terminal | Mostrar el árbol de carpetas, el editor, la búsqueda, los enlaces entrantes, la papelera, el historial y el estado de sincronización. Traducir teclas a acciones. |
+| Aplicación | Coordinar los casos de uso: abrir, editar, guardar, navegar, organizar, recuperar y sincronizar. Decidir qué hacer al cambiar de nota con una edición pendiente. |
+| Dominio | Representar notas, rutas, enlaces y estados de edición y sincronización. Resolver reglas como títulos duplicados y destinos inexistentes, sin depender de la terminal ni de Git. |
+| Almacenamiento e índice | Leer y escribir notas en disco, gestionar carpetas y papelera y mantener un índice local de títulos, contenido y enlaces. El índice es reconstruible y no es una fuente de verdad. |
+| Adaptador Git | Registrar versiones locales, consultar el historial, recibir y enviar cambios, detectar conflictos y clasificar errores de sincronización. |
+
+Para la primera versión alcanza un solo proyecto Cargo organizado en módulos. `ratatui` y `crossterm` son candidatos para la interfaz; usar el ejecutable `git` es una propuesta de integración, no una decisión cerrada.
+
+## 3. Modelo de datos y enlaces
+
+- **Formato propuesto:** un archivo Markdown por nota, con un identificador estable en sus metadatos. La ruta relativa a la raíz del repositorio distingue notas con el mismo título, tanto en la búsqueda como al elegir el destino de un enlace.
+- **Identidad de los enlaces:** se propone guardar el identificador estable del destino y mostrar su ruta actual en la interfaz. Así, al mover una nota o renombrar una carpeta, no hace falta reescribir en segundo plano el contenido de otras notas. La sintaxis exacta del enlace queda abierta.
+- **Búsqueda local:** empezar con un índice en memoria, construido a partir de los archivos guardados. Actualizarlo al guardar, mover, eliminar o recibir cambios. Usar los enlaces indexados para calcular qué notas apuntan a la nota actual, sin necesitar conexión.
+- **Papelera:** conservar la nota y su ruta original en un área reservada del repositorio. Restaurar no sobrescribe una nota que ya ocupe esa ruta.
+- **Historial:** consultar las versiones disponibles en el Git local. Cargar una versión en el editor no modifica el archivo hasta que se presiona `Ctrl+G`.
+- **Configuración y borradores:** guardar la configuración específica del equipo fuera del repositorio. El texto sin guardar vive en memoria y nunca se incluye en un envío a GitHub.
+
+## 4. Edición y guardado
+
+1. Al abrir una nota, la sesión retiene el contenido leído y la revisión que se está editando.
+2. Los cambios de texto afectan únicamente al búfer del editor. Si se intenta cambiar de nota o salir, la interfaz ofrece volver o descartar; ninguna opción guarda.
+3. **`Ctrl+G` es la única acción que guarda el texto.** El almacenamiento verifica que el archivo no haya cambiado desde que se abrió, escribe la nueva versión y actualiza el índice. Se propone usar un archivo temporal en el mismo directorio y reemplazar el original solo cuando la escritura haya terminado correctamente.
+4. Si falla la escritura o se detecta un cambio concurrente, se conserva el búfer y se informa el problema. Si la escritura local tiene éxito, la interfaz no espera a la red para confirmarlo.
+5. Solo después del guardado local se solicita la sincronización. Si Git no puede registrar o enviar ese cambio, el archivo queda localmente y el trabajo pendiente se vuelve a identificar al reabrir la aplicación a partir de los cambios de trabajo y del estado de las versiones locales en Git.
+
+La interfaz no permite que acciones como renombrar, mover, recibir cambios o reintentar un envío guarden el texto que aún está en edición.
+
+## 5. Sincronización y conflictos
+
+- **Una operación Git por vez, fuera del ciclo de interfaz.** Un trabajo en segundo plano coordina Git y comunica resultados a la interfaz sin bloquear el editor.
+- **Envío:** después de `Ctrl+G`, se registran los cambios guardados de la aplicación y se intenta enviarlos. El reintento manual incluye cambios ya guardados, no el búfer del editor. Un fallo de red o acceso no deshace el guardado local.
+- **Recepción:** descargar y comparar versiones no implica reemplazar de inmediato la copia visible. Si un cambio remoto afecta una nota con edición local sin guardar, se conserva el búfer y se pospone la aplicación de ese cambio hasta resolver la situación.
+- **Conflictos:** conservar las versiones local y remota para poder compararlas. La interfaz permite elegir una o combinar ambas; la resolución se guarda únicamente con `Ctrl+G`. No se usa envío forzado para resolver divergencias.
+- **Diagnóstico:** distinguir falta de conexión, problemas de acceso y conflictos cuando la causa pueda identificarse. Si Git no da información suficiente, mostrar un error de sincronización sin atribuirle una causa no comprobada. En todos los casos, indicar el próximo paso y conservar los cambios locales.
+
+## 6. Verificación
+
+| Nivel | Casos prioritarios |
+| --- | --- |
+| Pruebas unitarias | Cambiar de nota con texto sin guardar; distinguir títulos duplicados por ruta; conservar enlaces al mover notas; no guardar una restauración ni una resolución sin `Ctrl+G`. |
+| Pruebas de integración | Trabajar sin conexión; reabrir la aplicación con cambios pendientes; enviar y recibir usando un repositorio Git local de prueba; proteger un búfer al recibir cambios remotos; resolver un conflicto sin perder ninguna versión. |
+| Pruebas de interfaz | Verificar el atajo `Ctrl+G`, que `Ctrl+S` no guarde y que la interfaz diferencie guardado local, envío pendiente y fallo de sincronización. |
+
+## 7. Decisiones técnicas abiertas
+
+- Cuándo iniciar la recepción de cambios y si el envío debe reintentarse automáticamente al recuperar la conexión.
+- Formato definitivo de los archivos y de los enlaces, incluida la legibilidad de los enlaces fuera de Embrace.
+- Estrategia Git exacta para preparar, aplicar y recuperar una integración interrumpida. Debe preservar ambas versiones y evitar que un conflicto deje el espacio de notas a medio actualizar.
+- Bibliotecas de terminal, requisitos del editor y plataformas soportadas.

@@ -1,0 +1,68 @@
+# Requisitos y decisiones de Embrace
+
+Este documento separa las decisiones confirmadas de las propuestas y las preguntas abiertas. Primero se definen los requisitos y los estándares; todavía no se inicia la implementación.
+
+Los requisitos funcionales numerados y sus criterios de aceptación se listan en [Requisitos funcionales](requisitos-funcionales.md).
+
+La [arquitectura propuesta](arquitectura.md) describe cómo se implementarían esos requisitos y qué decisiones técnicas quedan abiertas.
+
+## Decisiones confirmadas
+
+- **Uso:** personal y diario. No se requiere colaboración para la primera versión.
+- **Interfaz:** CLI en Rust con un navegador interactivo de notas inspirado en Obsidian y Notion. La inspiración se refiere a la navegación descrita abajo; no implica paridad con esas aplicaciones.
+- **Repositorio central:** GitHub. La aplicación debe permitir trabajar sin conexión y enviar los cambios guardados al repositorio.
+
+## Navegación: alcance de la primera versión
+
+Las cuatro funciones son obligatorias:
+
+| Requisito | Criterio de aceptación |
+| --- | --- |
+| Carpetas | Se pueden recorrer carpetas y subcarpetas y abrir una nota desde el navegador de la terminal. |
+| Búsqueda por título | Se puede encontrar una nota por parte de su título sin saber en qué carpeta está. |
+| Búsqueda en el contenido | Se puede buscar texto en todas las notas y abrir una coincidencia desde los resultados, incluso sin conexión. |
+| Enlaces entre notas | Se puede crear y seguir un enlace desde una nota a otra. Si el destino no existe, la aplicación lo indica. |
+
+## Guardado y sincronización
+
+- **`Ctrl+G` es la única forma de guardar una nota.** No se guarda automáticamente al cambiar de nota ni al salir. `Ctrl+S` no guarda.
+- Al presionar `Ctrl+G`, primero se guarda la nota en el equipo. Si hay conexión, se intenta subir a GitHub los cambios guardados pendientes.
+- Si no hay conexión o falla el envío, el guardado local se conserva y los cambios quedan pendientes. La interfaz distingue entre guardado local pendiente de sincronización y sincronización exitosa.
+- Si el guardado local falla, se informa el error sin perder el texto en edición.
+- Navegar, leer, buscar, editar y guardar localmente no requieren conexión a Internet.
+- Si se intenta cambiar de nota o salir con cambios sin guardar, la aplicación ofrece volver a la edición o descartarlos explícitamente.
+- La configuración del repositorio se conserva entre sesiones. Se puede reintentar el envío manualmente sin volver a guardar una nota.
+- La aplicación puede recibir cambios desde GitHub sin perder el texto que se está editando. Si hay un conflicto, conserva ambas versiones e indica qué notas están afectadas.
+- Los conflictos se pueden resolver desde la CLI comparando las versiones local y remota, eligiendo una o combinándolas. La resolución solo se guarda con `Ctrl+G`.
+- Si falla la sincronización, la CLI distingue entre falta de conexión, problemas de acceso al repositorio y conflictos. Indica cómo seguir y conserva los cambios guardados localmente.
+
+### Decisiones reemplazadas
+
+Se había planteado guardar automáticamente al cambiar de nota y luego usar `Ctrl+S` como atajo. La decisión final reemplaza ambas: solo se guarda con `Ctrl+G`.
+
+## Organización de notas
+
+- Se pueden renombrar y mover notas sin romper los enlaces existentes ni guardar automáticamente cambios de edición pendientes.
+- Se pueden crear y renombrar carpetas sin romper los enlaces a las notas que contienen.
+- Las notas se pueden enviar a la papelera con confirmación y recuperar sin conexión sin sobrescribir otra nota.
+- Se pueden consultar versiones anteriores disponibles en el historial local y cargarlas en el editor. La versión actual solo se reemplaza con `Ctrl+G`.
+- Desde una nota se pueden consultar y abrir las notas que la enlazan, incluso sin conexión.
+- La búsqueda muestra la ruta de cada nota relativa a la raíz del repositorio. Al enlazar un título repetido, se elige el destino por su ruta; la CLI no selecciona una nota automáticamente.
+
+## Estándares de desarrollo confirmados
+
+- Todo el código se escribe en inglés, incluidos los identificadores, nombres de módulos y pruebas, comentarios y documentación de API.
+- Los pushes se hacen por funcionalidad: cada envío autorizado publica una funcionalidad completa y verificada, sin mezclar cambios ajenos.
+
+## Propuestas por validar
+
+- **Datos y enlaces:** usar archivos Markdown y enlaces con la sintaxis `[[Otra nota]]`.
+- **GitHub:** usar un repositorio privado y el Git instalado en el equipo, sin que la aplicación pida ni almacene un token propio.
+- **Estándares de desarrollo:** usar `rustfmt` y `clippy`, probar los flujos principales y mostrar errores que indiquen qué pasó y cómo seguir.
+
+## Preguntas abiertas
+
+- Además del reintento manual y del intento al guardar con `Ctrl+G`, ¿la aplicación reintenta automáticamente el envío cuando vuelve la conexión?
+- ¿Cuándo se reciben los cambios remotos?
+- ¿Qué tipos de notas serán los más frecuentes y cómo se organizarán?
+- ¿Hace falta una vista de grafo? No forma parte del alcance confirmado.
