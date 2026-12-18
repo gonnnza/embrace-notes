@@ -105,7 +105,5 @@ La interfaz no permite que acciones como renombrar, mover, recibir cambios o rei
 
 ## 7. Decisiones técnicas abiertas
 
-- Frecuencia de consulta para la recepción automática ([DEC-04](recepcion-de-cambios.md)) y tiempos de espera del reintento automático de envíos ([DEC-05](reintento-automatico.md)).
 - Identidad estable de las notas al mover archivos fuera de Embrace: [DEC-02](formato-de-notas-y-enlaces.md).
-- Estrategia Git exacta para preparar, aplicar y recuperar una integración interrumpida: [propuesta de DEC-03](integracion-git-y-recuperacion.md).
 - Bibliotecas de terminal, requisitos del editor y plataformas soportadas: [evaluación y recomendación de DEC-01](terminal-y-editor.md).

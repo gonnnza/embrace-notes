@@ -53,6 +53,7 @@ Para crear tu primera nota, pulsá `n`, escribí `Ideas` y confirmá con `Enter`
 | Editor | `Ctrl+S` | Mostrar un recordatorio del atajo de guardado |
 | Editor | `Esc` | Volver a la lista o mostrar el aviso de cambios sin guardar |
 | Lista o editor | `F5` | Reintentar el envío de cambios guardados pendientes, sin guardar el borrador |
+| Lista o editor | `F4` | Consultar el remoto ahora |
 | Lista o editor | `F6` | Consultar las rutas de las notas en conflicto |
 | Aviso de cambios | `Esc` / `d` | Seguir editando o descartar y continuar (volver a la lista o abrir la nota enlazada). Ninguna opción guarda. |
 
@@ -110,14 +111,16 @@ El [asistente inicial](#primera-vinculación-con-github) prepara la carpeta con 
 | Guardado local · enviando | El archivo está en disco y se intenta enviar la versión guardada. |
 | Envío pendiente | La entrega no se confirmó. Los cambios se conservan al cerrar. Pulsá `F5` para reintentar sin volver a guardar. |
 | Envío rechazado | El remoto rechazó el envío. Una divergencia no implica necesariamente un conflicto de contenido. |
-| Fallo de conexión | Revisá la red. Pulsá `F5` para reintentar. |
+| Fallo de conexión | Revisá la red. Embrace reintenta con esperas crecientes, de 15 segundos a 5 minutos. |
 | Acceso SSH | Revisá la clave cargada en el agente, el servidor y los permisos del repositorio antes de reintentar. |
-| Conflicto | El envío está en pausa. `F6` muestra las rutas afectadas; usá las flechas para recorrerlas y `Esc` para volver. |
+| Conflicto | El envío está en pausa. Las dos versiones se conservan incluso después de cerrar. |
 | Cambios guardados sincronizados | El envío de los cambios guardados fue confirmado. Un borrador posterior sigue sin guardar. |
 
-Solo se registran las notas guardadas desde Embrace con el remoto configurado. El envío usa una referencia local independiente y apunta a `main` sin forzar ni incluir el área de preparación de Git. La recepción automática y el reintento al reconectar todavía no están conectados a la interfaz.
+Solo se registran las notas guardadas desde Embrace con el remoto configurado. El envío usa una referencia local independiente y apunta a `main` sin forzar ni incluir el área de preparación de Git. Si el fallo no permite distinguir la causa, se muestra el estado pendiente sin asumir que sea de red.
 
-Si el remoto avanzó, Embrace puede descargar la revisión para compararla en memoria sin reemplazar las notas visibles. Ante cambios incompatibles, conserva las versiones local y remota incluso al reiniciar. Podés seguir guardando localmente. `F5` no fuerza envíos ni resuelve conflictos; comparar y elegir una resolución desde el editor corresponde a RF-17.
+### Recepción y conflictos
+
+Embrace consulta `main` al iniciar y cada minuto mientras usás la lista o el editor. `F4` adelanta la consulta. Si un cambio remoto afecta tu borrador, la aplicación avisa y pospone la integración sin guardarlo. Ante cambios externos en disco, revisá los archivos antes de repetir la recepción. Si se interrumpe una integración, `F4` desde la lista permite confirmar la recuperación; se detiene si encuentra cambios inesperados.
 
 ## Desarrollo
 

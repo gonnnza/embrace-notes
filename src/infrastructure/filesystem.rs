@@ -21,7 +21,7 @@ mod folders;
 pub struct Notebook {
     root: PathBuf,
     current: PathBuf,
-    outgoing: Rc<dyn SavedChanges>,
+    outgoing: Rc<Outgoing>,
 }
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -71,6 +71,30 @@ impl Notebook {
     /// Retry the durable outgoing queue without reading or saving any editor buffer.
     pub fn retry_sync(&self) -> bool {
         self.outgoing.retry()
+    }
+
+    pub fn receive(&self) -> bool {
+        self.outgoing.receive()
+    }
+
+    pub fn poll_sync(&self) {
+        self.outgoing.tick();
+    }
+
+    pub fn apply_received(&self) -> io::Result<()> {
+        self.outgoing.apply(&self.root, None)
+    }
+
+    pub fn incoming_affects(&self, path: &Path) -> io::Result<bool> {
+        self.outgoing.incoming_affects(&self.root, path)
+    }
+
+    pub fn conflicts(&self) -> io::Result<Vec<crate::application::sync::Conflict>> {
+        self.outgoing.conflicts(&self.root)
+    }
+
+    pub fn resolve(&self, resolutions: &[(PathBuf, Option<String>)]) -> io::Result<()> {
+        self.outgoing.apply(&self.root, Some(resolutions))
     }
 
     pub fn linked_account(&self) -> Option<String> {
@@ -237,7 +261,7 @@ pub(super) fn valid_note_path(path: &Path) -> bool {
     parts.next().is_some_and(valid_name) && parts.all(valid_folder)
 }
 
-fn check_directory(path: &Path) -> io::Result<()> {
+pub(super) fn check_directory(path: &Path) -> io::Result<()> {
     if path.canonicalize()? != path || !path.is_dir() {
         return Err(io::Error::other(
             "La carpeta cambió o ya no está disponible",

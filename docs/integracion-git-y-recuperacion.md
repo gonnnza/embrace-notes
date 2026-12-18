@@ -1,6 +1,6 @@
 # DEC-03: integración Git y recuperación ante interrupciones
 
-**Estado:** preparación local y envío implementados con `git2`. SSH con agente validado para lectura y recuperación con confirmación acordada; la aplicación de cambios recibidos sigue pendiente. [Issue DEC-03](https://github.com/gonnnza/embrace-notes/issues/3).
+**Estado:** envío, recepción e integración con `git2`, con recuperación confirmada por la persona usuaria. Verificación funcional con remotos locales de prueba. [Issue DEC-03](https://github.com/gonnnza/embrace-notes/issues/3).
 
 ## Recomendación
 
@@ -29,19 +29,25 @@ La [configuración inicial](../README.md#envío-a-github) requiere un remoto `em
 
 Un trabajador procesa las copias en orden. Crea commits en `refs/embrace/outbox` a partir de la versión anterior o de `refs/remotes/embrace/main` si existe al iniciar el historial. No usa el índice, la rama activa ni el búfer de edición. Cada copia se retira de la cola solo después de registrar su contenido. El envío a `refs/heads/main` no es forzado. Solo tras el éxito del transporte sin rechazo se actualiza `refs/embrace/confirmed`.
 
-Al reabrir, una cola no vacía o una diferencia entre las referencias de envío y confirmación indica pendientes. Si durante el envío se guarda otra versión, la confirmación anterior no marca la nueva como sincronizada. El próximo `Ctrl+G` incluye los pendientes. Esta implementación no hace aún la recepción de DEC-04 ni los reintentos periódicos de DEC-05.
+Al reabrir, una cola no vacía o una diferencia entre las referencias de envío y confirmación indica pendientes. Si durante el envío se guarda otra versión, la confirmación anterior no marca la nueva como sincronizada. El próximo `Ctrl+G` incluye los pendientes. Ante un fallo transitorio comprobado se registra un marcador para reintentar automáticamente.
 
 ## Reintento manual y protección ante conflictos (RF-12 y RF-13)
 
 `F5` en la lista o en el editor vuelve a solicitar el envío pendiente al mismo trabajador. No crea una copia del editor ni lee el borrador. Si el envío está en curso o ya se confirmó, no se inicia otro.
 
-Cuando el remoto rechaza una actualización por divergencia, se descarga `main` en la referencia local `refs/embrace/incoming`. Se compara con `refs/embrace/outbox`, no con la rama activa del usuario. La comparación se realiza en memoria. Una divergencia compatible queda como envío rechazado, sin aplicar una integración automáticamente. Si hay conflictos, el registro de integración conserva las revisiones y las rutas relativas afectadas. `F6` permite consultar esas rutas, incluso después de reiniciar. La cola conserva los guardados posteriores sin sustituir el registro de conflicto. La resolución interactiva corresponde a `RF-17`.
+Cuando el remoto rechaza una actualización por divergencia, se descarga `main` en la referencia local `refs/embrace/incoming`. Se compara con `refs/embrace/outbox`, no con la rama activa del usuario. Una divergencia compatible se puede integrar en el siguiente ciclo de recepción. Si hay conflictos, el registro conserva ambas revisiones y las rutas relativas afectadas. `F6` permite consultar esas rutas, incluso después de reiniciar. La cola conserva los guardados posteriores sin sustituir el registro de conflicto.
+
+## Recepción y diagnóstico (`RF-15`, `RF-24`)
+
+La descarga no modifica archivos visibles. Antes de aplicar se comprueba si cambia la nota activa y se pospone la integración si tiene un borrador. Se validan las rutas y el contenido anterior de cada archivo Markdown.
+
+Los fallos de conexión identificados permiten reintentar con espera creciente. Ante errores de autenticación o certificado se indica revisar SSH; ante cambios incompatibles se ofrece la comparación. Los fallos ambiguos se muestran como pendientes sin reproducir mensajes del transporte que puedan incluir datos privados.
 
 ## Recuperación
 
 La preparación deja un registro en los metadatos Git locales (`refs/embrace/integration/pending`), no en la rama de notas. La referencia se publica solo cuando el registro está completo y conserva ambas revisiones, el árbol candidato o las rutas conflictivas. Si se interrumpe antes de publicar esa referencia se puede volver a preparar: no se cambió la rama, el índice en disco ni los archivos visibles. Si la referencia ya se publicó, al reabrir se puede recuperar el pendiente sin reemplazarlo por otro.
 
-La aplicación final todavía no está implementada. Aplicar cambios a varios archivos **no es una operación atómica**. Se acordó registrar el progreso y, al reabrir, verificar qué archivos se llegaron a modificar y mostrar el pendiente. **Solo se puede continuar si es seguro y la persona confirma.** Si no se puede demostrar que continuar preserve los cambios, Embrace se detiene, conserva ambas versiones e indica qué necesita revisión. No hace un reset destructivo ni sobrescribe cambios posteriores a la interrupción.
+Aplicar cambios a varios archivos **no es una operación atómica**. Antes de escribir se publica `refs/embrace/integration/applying` con el candidato y la revisión previa, si existía. Si se interrumpe la aplicación, `F4` desde la lista permite confirmar la recuperación. Se vuelve a verificar que cada archivo corresponda a la versión anterior o a la candidata. **Solo se continúa si es seguro y la persona confirma.** Si hay cambios inesperados, se detiene la operación y se conservan ambas revisiones.
 
 | Interrupción | Resultado esperado al volver |
 | --- | --- |

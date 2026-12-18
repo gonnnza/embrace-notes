@@ -1,6 +1,6 @@
 use git2::{Error, ErrorCode, FileMode, Oid, Repository, Signature};
 
-const PENDING_REF: &str = "refs/embrace/integration/pending";
+pub(super) const PENDING_REF: &str = "refs/embrace/integration/pending";
 const RECORD_VERSION: &str = "Embrace integration record v1";
 
 #[derive(Debug, PartialEq, Eq)]

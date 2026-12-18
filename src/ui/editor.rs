@@ -22,8 +22,12 @@ fn sync_label(status: &SyncStatus) -> String {
         SyncStatus::LocalOnly => "Solo local · sin remoto embrace",
         SyncStatus::Ready => "Remoto configurado · sin envíos registrados",
         SyncStatus::Sending => "Guardado local · enviando…",
+        SyncStatus::Receiving => "Consultando cambios remotos…",
+        SyncStatus::Incoming => "Cambios remotos pendientes · terminá la edición para aplicarlos",
+        SyncStatus::Recovery => "Integración interrumpida · F4 revisar y continuar desde la lista",
+        SyncStatus::Review => "Recepción detenida · revisá la copia local y pulsá F4",
+        SyncStatus::Offline => "Fallo de conexión · revisá la red · F5 o reintento automático",
         SyncStatus::Synced => "Cambios guardados sincronizados",
-        SyncStatus::Offline => "Fallo de conexión · revisá la red · F5 reintentar",
         SyncStatus::Pending => "Sincronización pendiente · revisá el remoto · F5 reintentar",
         SyncStatus::Rejected => "Envío rechazado · revisá el remoto · F5 reintentar",
         SyncStatus::AccessDenied => "Envío pendiente · revisá el acceso SSH · F5 reintentar",
@@ -38,7 +42,13 @@ fn sync_label(status: &SyncStatus) -> String {
 }
 
 fn next_event(status: &SyncStatus) -> io::Result<Option<Event>> {
-    if *status == SyncStatus::Sending && !event::poll(std::time::Duration::from_millis(150))? {
+    let timeout = if matches!(status, SyncStatus::Sending | SyncStatus::Receiving) {
+        150
+    } else {
+        1000
+    };
+    if *status != SyncStatus::LocalOnly && !event::poll(std::time::Duration::from_millis(timeout))?
+    {
         return Ok(None);
     }
     event::read().map(Some)
@@ -53,6 +63,9 @@ fn sync_shortcut(
         return Ok(false);
     }
     match key.code {
+        KeyCode::F(4) => {
+            notebook.receive();
+        }
         KeyCode::F(5) => {
             notebook.retry_sync();
         }
@@ -114,6 +127,16 @@ pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result
     let mut notice = String::new();
 
     loop {
+        notebook.poll_sync();
+        if prompt.is_none() && notebook.sync_status() == SyncStatus::Incoming {
+            notice = match notebook.apply_received() {
+                Ok(()) => {
+                    entries = notebook.list()?;
+                    "Recepción comprobada.".to_string()
+                }
+                Err(error) => error.to_string(),
+            };
+        }
         let status = notebook.sync_status();
         terminal.draw(|frame| {
             let [list, footer] =
@@ -150,7 +173,7 @@ pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result
                     };
                     format!("{label}: {text}▏\nEnter confirmar · Esc cancelar")
                 }
-                None => "n nueva nota · c nueva carpeta · r renombrar · m mover nota\n↑ ↓ elegir · Enter abrir · ← subir · Esc salir\n/ buscar título · Ctrl+F buscar contenido\nSupr enviar a papelera · F8 recuperar".to_owned(),
+                None => "n nueva nota · c nueva carpeta · r renombrar · m mover nota\n↑ ↓ elegir · Enter abrir · ← subir · Esc salir\n/ buscar título · Ctrl+F buscar contenido · F4 recibir\nSupr enviar a papelera · F8 recuperar".to_owned(),
             };
             frame.render_widget(
                 Paragraph::new(format!("{help}\n{}\n{notice}", sync_label(&status))).wrap(Wrap { trim: false }),
@@ -171,6 +194,18 @@ pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result
             continue;
         };
         if prompt.is_none() && key.kind == KeyEventKind::Press {
+            if key.code == KeyCode::F(4) && status == SyncStatus::Recovery {
+                if super::resolution::confirm_recovery(terminal)? {
+                    notice = match notebook.apply_received() {
+                        Ok(()) => {
+                            entries = notebook.list()?;
+                            "Integración recuperada.".into()
+                        }
+                        Err(e) => e.to_string(),
+                    };
+                }
+                continue;
+            }
             if key.modifiers.is_empty() && matches!(key.code, KeyCode::Delete | KeyCode::F(8)) {
                 let index = selection.selected().unwrap_or(0);
                 notice = match key.code {
@@ -407,6 +442,26 @@ pub(super) fn edit_note(
         .editor
         .move_cursor(CursorMove::Jump(line.min(u16::MAX as usize) as u16, 0));
     loop {
+        notebook.poll_sync();
+        if notebook.sync_status() == SyncStatus::Incoming && !editor.session.confirming_exit() {
+            let affected = notebook.incoming_affects(&path).unwrap_or(true);
+            if affected && (editor.is_dirty() || notebook.open_relative(&path).is_err()) {
+                editor.notice = format!("Borrador conservado: {}", path.display());
+            } else {
+                match notebook.apply_received() {
+                    Err(e) => editor.notice = e.to_string(),
+                    Ok(()) if !affected => editor.notice = "Recepción comprobada.".into(),
+                    Ok(()) => match notebook.open_relative(&path) {
+                        Ok(note) if note.lines() != editor.session.checkpoint() => {
+                            editor = NoteEditor::open(note, &path);
+                            editor.notice = "Nota actualizada desde el remoto.".into();
+                        }
+                        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+                        _ => (),
+                    },
+                }
+            }
+        }
         let status = notebook.sync_status();
         terminal.draw(|frame| editor.render(frame, &status))?;
         let Some(event) = next_event(&status)? else {

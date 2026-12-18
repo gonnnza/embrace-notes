@@ -1,6 +1,6 @@
 # DEC-04: cuándo recibir cambios de GitHub
 
-**Estado:** recepción automática confirmada. La frecuencia de consulta queda por definir. [Issue DEC-04](https://github.com/gonnnza/embrace-notes/issues/4).
+**Estado:** recepción implementada al iniciar y cada 60 segundos en la lista y el editor. `F4` permite adelantar la consulta. [Issue DEC-04](https://github.com/gonnnza/embrace-notes/issues/4).
 
 ## Decisión
 
@@ -20,4 +20,4 @@ Recibir cambios no guarda borradores ni sustituye a `Ctrl+G`. Esta decisión aut
 
 Se descartó depender de una acción manual para recibir. La copia puede quedar temporalmente atrasada mientras no haya red, mientras la aplicación esté cerrada o mientras exista una integración bloqueada por un borrador o conflicto. La interfaz no debe dar por aplicada una revisión que solo ha descargado.
 
-La implementación y sus pruebas corresponden a `RF-15`: comprobar recepción al abrir y durante una sesión, recuperación de la recepción tras perder la conexión, ausencia de operaciones Git solapadas y protección del borrador cuando cambia la nota activa. El intervalo de consulta y la espera entre fallos se definirán al implementar.
+`RF-15` usa el mismo trabajador que los envíos. La descarga se hace en segundo plano. La interfaz verifica la nota activa antes de aplicar y vuelve a leer una nota sin ediciones pendientes si su versión cambió. El reintento automático de **envío** se trata en [DEC-05](reintento-automatico.md).

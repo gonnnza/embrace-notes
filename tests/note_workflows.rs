@@ -1,8 +1,11 @@
 use std::fs;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use embrace_notes::application::editing::CheckpointStore;
+use embrace_notes::application::sync::SyncStatus;
 use embrace_notes::infrastructure::filesystem::Notebook;
+use git2::Repository;
 
 #[test]
 fn moving_a_note_rebases_both_directions_and_preserves_occupied_paths() {
@@ -72,4 +75,188 @@ fn local_history_survives_restart_and_loading_alone_never_restores() {
         "Current"
     );
     assert!(reopened.history(Path::new("../Ideas.md")).is_err());
+}
+
+fn wait(book: &Notebook) -> SyncStatus {
+    let start = Instant::now();
+    while matches!(
+        book.sync_status(),
+        SyncStatus::Sending | SyncStatus::Receiving
+    ) {
+        assert!(start.elapsed() < Duration::from_secs(5));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    book.sync_status()
+}
+
+fn pair() -> (tempfile::TempDir, Notebook, Notebook) {
+    let dir = tempfile::tempdir().unwrap();
+    let bare = Repository::init_bare(dir.path().join("remote")).unwrap();
+    bare.set_head("refs/heads/main").unwrap();
+    let open = |name| {
+        let repo = Repository::init(dir.path().join(name)).unwrap();
+        repo.remote("embrace", bare.path().to_str().unwrap())
+            .unwrap();
+        Notebook::open(repo.workdir().unwrap()).unwrap()
+    };
+    let first = open("first");
+    let second = open("second");
+    (dir, first, second)
+}
+
+fn save(book: &Notebook, name: &str, create: bool, text: &str) {
+    book.note(name, create)
+        .unwrap()
+        .replace(&[text.to_owned()])
+        .unwrap();
+}
+
+fn receive(book: &Notebook) {
+    assert!(book.receive());
+    assert_eq!(wait(book), SyncStatus::Incoming);
+    book.apply_received().unwrap();
+}
+
+#[test]
+fn automatic_receive_and_external_edits_are_safe_across_two_copies() {
+    let (dir, first, second) = pair();
+    save(&first, "A.md", true, "Original");
+    assert_eq!(wait(&first), SyncStatus::Synced);
+    second.poll_sync();
+    assert_eq!(wait(&second), SyncStatus::Incoming);
+    assert!(!dir.path().join("second/A.md").exists());
+    second.apply_received().unwrap();
+    assert_eq!(second.note("A.md", false).unwrap().lines(), ["Original"]);
+    save(&first, "A.md", false, "Remote");
+    save(&first, "B.md", true, "New");
+    assert_eq!(wait(&first), SyncStatus::Synced);
+    fs::write(dir.path().join("second/A.md"), "External").unwrap();
+    assert!(second.receive());
+    assert_eq!(wait(&second), SyncStatus::Incoming);
+    assert!(second.incoming_affects(Path::new("A.md")).unwrap());
+    assert!(!second.incoming_affects(Path::new("Unrelated.md")).unwrap());
+    assert!(second.apply_received().is_err());
+    assert_eq!(second.sync_status(), SyncStatus::Review);
+    assert_eq!(second.note("A.md", false).unwrap().lines(), ["External"]);
+    assert!(!dir.path().join("second/B.md").exists());
+}
+
+#[test]
+fn compatible_divergence_integrates_without_losing_either_note() {
+    let (_dir, first, second) = pair();
+    save(&first, "Base.md", true, "Base");
+    assert_eq!(wait(&first), SyncStatus::Synced);
+    receive(&second);
+    save(&first, "Remote.md", true, "Remote");
+    assert_eq!(wait(&first), SyncStatus::Synced);
+    save(&second, "Local.md", true, "Local");
+    assert_eq!(wait(&second), SyncStatus::Rejected);
+    receive(&second);
+    assert_eq!(wait(&second), SyncStatus::Synced);
+    receive(&first);
+    for book in [&first, &second] {
+        assert_eq!(book.note("Local.md", false).unwrap().lines(), ["Local"]);
+        assert_eq!(book.note("Remote.md", false).unwrap().lines(), ["Remote"]);
+    }
+}
+
+#[test]
+fn history_includes_versions_from_the_local_git_repository() {
+    let (dir, first, second) = pair();
+    save(&first, "A.md", true, "Original");
+    assert_eq!(wait(&first), SyncStatus::Synced);
+    save(&first, "A.md", false, "New");
+    assert_eq!(wait(&first), SyncStatus::Synced);
+    receive(&second);
+    let versions = second.history(Path::new("A.md")).unwrap();
+    assert_eq!(versions.len(), 1);
+    assert_eq!(versions[0].text, "Original");
+    assert_eq!(fs::read(dir.path().join("second/A.md")).unwrap(), b"New");
+}
+
+#[test]
+fn receiving_from_a_new_empty_remote_does_not_report_a_failed_save() {
+    let (_dir, first, _second) = pair();
+    first.poll_sync();
+    assert_eq!(wait(&first), SyncStatus::Ready);
+}
+
+#[test]
+fn reopening_after_a_transient_send_failure_retries_only_the_saved_version() {
+    let (dir, first, second) = pair();
+    let remote = dir.path().join("remote");
+    let unavailable = dir.path().join("unavailable");
+    fs::rename(&remote, &unavailable).unwrap();
+    save(&first, "Note.md", true, "Saved");
+    assert_eq!(wait(&first), SyncStatus::Pending);
+    drop(first);
+    let root = dir.path().join("first");
+    // A missing local remote has an ambiguous cause. Simulate the marker left
+    // by the worker after an explicitly classified transient network failure.
+    fs::write(root.join(".git/embrace-outgoing/network-failure"), "").unwrap();
+    fs::write(root.join("Note.md"), "External change").unwrap();
+    fs::rename(unavailable, remote).unwrap();
+    let reopened = Notebook::open(&root).unwrap();
+    assert_eq!(reopened.sync_status(), SyncStatus::Offline);
+    reopened.poll_sync();
+    assert_eq!(wait(&reopened), SyncStatus::Synced);
+    receive(&second);
+    assert_eq!(second.note("Note.md", false).unwrap().lines(), ["Saved"]);
+    assert_eq!(fs::read(root.join("Note.md")).unwrap(), b"External change");
+}
+
+#[test]
+fn recovery_requires_confirmation_and_rechecks_all_files() {
+    let (dir, first, second) = pair();
+    save(&first, "A.md", true, "Base");
+    save(&first, "B.md", true, "Base");
+    assert_eq!(wait(&first), SyncStatus::Synced);
+    receive(&second);
+    save(&first, "A.md", false, "Next");
+    save(&first, "B.md", false, "Next");
+    assert_eq!(wait(&first), SyncStatus::Synced);
+    assert!(second.receive());
+    assert_eq!(wait(&second), SyncStatus::Incoming);
+    drop(second);
+    let root = dir.path().join("second");
+    let repo = Repository::open(&root).unwrap();
+    let original = repo
+        .find_reference("refs/embrace/outbox")
+        .unwrap()
+        .peel_to_commit()
+        .unwrap();
+    let next = repo
+        .find_reference("refs/embrace/incoming")
+        .unwrap()
+        .peel_to_commit()
+        .unwrap();
+    let signature = git2::Signature::now("Test", "test@example.test").unwrap();
+    repo.commit(
+        Some("refs/embrace/integration/applying"),
+        &signature,
+        &signature,
+        "receive",
+        &next.tree().unwrap(),
+        &[&next, &original],
+    )
+    .unwrap();
+    // Simulate an interrupted checkout, followed by an independent edit.
+    fs::write(root.join("A.md"), "Next").unwrap();
+    fs::write(root.join("B.md"), "External").unwrap();
+    let reopened = Notebook::open(&root).unwrap();
+    reopened.poll_sync();
+    assert_eq!(reopened.sync_status(), SyncStatus::Recovery);
+    assert!(!reopened.retry_sync());
+    assert!(!reopened.receive());
+    assert!(reopened.apply_received().is_err());
+    assert_eq!(fs::read(root.join("B.md")).unwrap(), b"External");
+    fs::write(root.join("B.md"), "Base").unwrap();
+    reopened.apply_received().unwrap();
+    assert_eq!(reopened.sync_status(), SyncStatus::Synced);
+    assert_eq!(fs::read(root.join("A.md")).unwrap(), b"Next");
+    assert_eq!(fs::read(root.join("B.md")).unwrap(), b"Next");
+    assert!(
+        repo.find_reference("refs/embrace/integration/applying")
+            .is_err()
+    );
 }

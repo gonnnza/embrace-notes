@@ -3,6 +3,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use git2::{
     ErrorCode, FetchOptions, FileMode, Oid, PushOptions, Repository, Signature,
@@ -14,6 +15,12 @@ use super::git::{
     IntegrationOutcome, PendingIntegration, load_pending, protect_outgoing_conflicts,
 };
 use crate::application::sync::{SavedChanges, SyncStatus};
+mod incoming;
+
+enum Job {
+    Send(u64),
+    Receive(u64),
+}
 
 const OUTBOX: &str = "refs/embrace/outbox";
 const CONFIRMED: &str = "refs/embrace/confirmed";
@@ -23,15 +30,17 @@ const DESTINATION: &str = "refs/heads/main";
 type Progress = Arc<Mutex<(u64, SyncStatus)>>;
 
 pub(super) struct Outgoing {
+    schedule: std::cell::Cell<(Instant, u64)>,
     queue: PathBuf,
     progress: Progress,
-    wake: Option<mpsc::Sender<u64>>,
+    wake: Option<mpsc::Sender<Job>>,
     worker: Option<thread::JoinHandle<()>>,
 }
 
 impl Outgoing {
     pub(super) fn open(root: &Path) -> Self {
         let mut outgoing = Self {
+            schedule: std::cell::Cell::new((Instant::now(), 0)),
             queue: PathBuf::new(),
             progress: Arc::new(Mutex::new((0, SyncStatus::LocalOnly))),
             wake: None,
@@ -49,6 +58,35 @@ impl Outgoing {
         outgoing
     }
 
+    pub(super) fn tick(&self) {
+        let (next, delay) = self.schedule.get();
+        let now = Instant::now();
+        let status = self.status();
+        if status == SyncStatus::Offline && delay == 0 && now < next {
+            self.schedule.set((now + Duration::from_secs(15), 15));
+            return;
+        }
+        if now < next {
+            return;
+        }
+        match status {
+            SyncStatus::Offline => {
+                if self.queue.join("network-failure").is_file() {
+                    self.retry();
+                } else {
+                    self.receive();
+                }
+                let delay = (delay * 2).clamp(15, 300);
+                self.schedule.set((now + Duration::from_secs(delay), delay));
+            }
+            SyncStatus::Ready | SyncStatus::Synced | SyncStatus::Pending | SyncStatus::Rejected => {
+                self.receive();
+                self.schedule.set((now + Duration::from_secs(60), 0));
+            }
+            _ => (),
+        }
+    }
+
     fn start(&mut self, repo: Repository) -> io::Result<()> {
         fs::create_dir_all(&self.queue)?;
         let lock = File::create(self.queue.join("worker.lock"))?;
@@ -56,8 +94,15 @@ impl Outgoing {
         let entries = queued(&self.queue)?;
         let tip = revision(&repo, OUTBOX).map_err(io::Error::other)?;
         let confirmed = revision(&repo, CONFIRMED).map_err(io::Error::other)?;
-        let state = if let Some(plan) = load_pending(&repo).map_err(io::Error::other)? {
+        let state = if revision(&repo, incoming::APPLYING)
+            .map_err(io::Error::other)?
+            .is_some()
+        {
+            SyncStatus::Recovery
+        } else if let Some(plan) = load_pending(&repo).map_err(io::Error::other)? {
             integration_status(plan)
+        } else if self.queue.join("network-failure").is_file() {
+            SyncStatus::Offline
         } else if !entries.is_empty() || tip != confirmed {
             SyncStatus::Pending
         } else if tip.is_some() {
@@ -73,11 +118,21 @@ impl Outgoing {
             .name("note-sync".into())
             .spawn(move || {
                 let _lock = lock;
-                while let Ok(mut generation) = jobs.recv() {
+                while let Ok(mut job) = jobs.recv() {
                     while let Ok(next) = jobs.try_recv() {
-                        generation = next;
+                        job = next;
                     }
-                    let result = send_pending(&repo, &queue, generation);
+                    let sending = matches!(job, Job::Send(_));
+                    let (generation, result) = match job {
+                        Job::Send(id) => (id, send_pending(&repo, &queue, id)),
+                        Job::Receive(id) => (id, incoming::receive(&repo, &queue, id)),
+                    };
+                    let marker = queue.join("network-failure");
+                    if result == SyncStatus::Offline && sending {
+                        let _ = File::create(marker);
+                    } else {
+                        let _ = fs::remove_file(marker);
+                    }
                     let mut latest = progress.lock().unwrap();
                     if latest.0 == generation {
                         latest.1 = result;
@@ -87,6 +142,28 @@ impl Outgoing {
         self.wake = Some(wake);
         self.worker = Some(worker);
         Ok(())
+    }
+
+    pub(super) fn receive(&self) -> bool {
+        let Some(wake) = &self.wake else { return false };
+        let mut progress = self.progress.lock().unwrap();
+        if matches!(
+            progress.1,
+            SyncStatus::Conflicted(_)
+                | SyncStatus::QueueError
+                | SyncStatus::Recovery
+                | SyncStatus::Sending
+                | SyncStatus::Receiving
+                | SyncStatus::Incoming
+        ) {
+            return false;
+        }
+        if wake.send(Job::Receive(progress.0)).is_err() {
+            progress.1 = SyncStatus::QueueError;
+            return false;
+        }
+        progress.1 = SyncStatus::Receiving;
+        true
     }
 
     fn enqueue(&self, id: u64, path: &Path, contents: &[u8]) -> io::Result<()> {
@@ -106,7 +183,10 @@ impl Drop for Outgoing {
         // Release an idle worker's repository lock before another session reopens it.
         // An active network operation must not block closing the editor.
         if let Some(worker) = self.worker.take()
-            && !matches!(self.status(), SyncStatus::Sending | SyncStatus::QueueError)
+            && !matches!(
+                self.status(),
+                SyncStatus::Sending | SyncStatus::Receiving | SyncStatus::QueueError
+            )
         {
             let _ = worker.join();
         }
@@ -116,16 +196,18 @@ impl Drop for Outgoing {
 impl SavedChanges for Outgoing {
     fn saved(&self, relative: &Path, contents: &[u8]) {
         let Some(wake) = &self.wake else { return };
+        self.schedule
+            .set((Instant::now() + Duration::from_secs(60), 0));
         let mut progress = self.progress.lock().unwrap();
         progress.0 += 1;
         if self.enqueue(progress.0, relative, contents).is_err() {
             progress.1 = SyncStatus::QueueError;
             return;
         }
-        if matches!(progress.1, SyncStatus::Conflicted(_)) {
+        if matches!(progress.1, SyncStatus::Conflicted(_) | SyncStatus::Recovery) {
             return;
         }
-        progress.1 = if wake.send(progress.0).is_ok() {
+        progress.1 = if wake.send(Job::Send(progress.0)).is_ok() {
             SyncStatus::Sending
         } else {
             SyncStatus::QueueError
@@ -144,7 +226,7 @@ impl SavedChanges for Outgoing {
         ) {
             return false;
         }
-        if wake.send(progress.0).is_err() {
+        if wake.send(Job::Send(progress.0)).is_err() {
             progress.1 = SyncStatus::QueueError;
             return false;
         }
@@ -243,13 +325,12 @@ fn integration_status(plan: PendingIntegration) -> SyncStatus {
 
 /// Fetch only the remote tip into a private tracking ref. No checkout, index
 /// update, forced push or changes to the user's FETCH_HEAD are necessary.
-fn inspect_rejection(repo: &Repository) -> Result<SyncStatus, git2::Error> {
+fn fetch_tip(repo: &Repository) -> Result<Option<Oid>, git2::Error> {
     const INCOMING: &str = "refs/embrace/incoming";
-    let outgoing = repo.refname_to_id(OUTBOX)?;
     let configured = repo.find_remote("embrace")?;
     let url = configured.pushurl()?.unwrap_or(configured.url()?);
     if !super::github::supported_remote(url) {
-        return Ok(SyncStatus::Rejected);
+        return Err(git2::Error::from_str("Unsupported remote"));
     }
     let mut remote = repo.remote_anonymous(url)?;
     let mut options = FetchOptions::new();
@@ -262,7 +343,17 @@ fn inspect_rejection(repo: &Repository) -> Result<SyncStatus, git2::Error> {
         Some(&mut options),
         None,
     )?;
-    let incoming = repo.refname_to_id(INCOMING)?;
+    if !remote.list()?.iter().any(|head| head.name() == DESTINATION) {
+        return Ok(None);
+    }
+    repo.refname_to_id(INCOMING).map(Some)
+}
+
+fn inspect_rejection(repo: &Repository) -> Result<SyncStatus, git2::Error> {
+    let outgoing = repo.refname_to_id(OUTBOX)?;
+    let Some(incoming) = fetch_tip(repo)? else {
+        return Ok(SyncStatus::Rejected);
+    };
     Ok(protect_outgoing_conflicts(repo, outgoing, incoming)?
         .map(integration_status)
         .unwrap_or(SyncStatus::Rejected))
@@ -274,17 +365,13 @@ fn send_pending(repo: &Repository, queue: &Path, generation: u64) -> SyncStatus 
         Err(_) => return SyncStatus::QueueError,
         Ok(None) => (),
     }
-    let Ok(ids) = queued(queue) else {
+    if flush_queue(repo, queue, generation).is_err() {
         return SyncStatus::Pending;
-    };
-    for id in ids.into_iter().take_while(|id| *id <= generation) {
-        let path = queue.join(id.to_string());
-        let Ok(bytes) = fs::read(&path) else {
-            return SyncStatus::Pending;
-        };
-        if record(repo, &bytes).is_err() || fs::remove_file(path).is_err() {
-            return SyncStatus::Pending;
-        }
+    }
+    if let (Ok(tip), Ok(confirmed)) = (revision(repo, OUTBOX), revision(repo, CONFIRMED))
+        && tip == confirmed
+    {
+        return incoming::receive(repo, queue, generation);
     }
     match push(repo) {
         Ok(()) => SyncStatus::Synced,
@@ -295,6 +382,18 @@ fn send_pending(repo: &Repository, queue: &Path, generation: u64) -> SyncStatus 
             _ => classify(&error),
         },
     }
+}
+
+fn flush_queue(repo: &Repository, queue: &Path, generation: u64) -> io::Result<()> {
+    for id in queued(queue)?
+        .into_iter()
+        .take_while(|id| *id <= generation)
+    {
+        let path = queue.join(id.to_string());
+        record(repo, &fs::read(&path)?).map_err(io::Error::other)?;
+        fs::remove_file(path)?;
+    }
+    Ok(())
 }
 
 fn classify(error: &git2::Error) -> SyncStatus {

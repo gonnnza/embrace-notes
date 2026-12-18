@@ -1,6 +1,6 @@
 # DEC-05: reintento de envío al volver la conexión
 
-**Estado:** reintento automático tras fallos transitorios confirmado. Implementación pendiente. [Issue DEC-05](https://github.com/gonnnza/embrace-notes/issues/5).
+**Estado:** implementado para fallos de conexión identificados. El primer reintento se realiza tras 15 segundos y la espera se duplica hasta 5 minutos. Al reabrir, se comprueba el marcador local de fallo transitorio. [Issue DEC-05](https://github.com/gonnnza/embrace-notes/issues/5).
 
 ## Decisión
 
