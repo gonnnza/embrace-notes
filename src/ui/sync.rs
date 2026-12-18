@@ -155,7 +155,10 @@ impl Setup {
                 }
             }
             Setup::Authenticating(rx) => match poll(ui, rx) {
-                Ok(Some(login)) => *self = Setup::Repository(login, String::new()),
+                Ok(Some(login)) => {
+                    *self =
+                        Setup::Repository(login, github::configured_path(root).unwrap_or_default())
+                }
                 Err(e) => {
                     *self = Setup::Start;
                     return Err(e);

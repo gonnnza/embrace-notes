@@ -6,7 +6,7 @@
 
 ## 1. Enfoque
 
-Embrace es una aplicación gráfica de escritorio en Rust. Las operaciones diarias leen y escriben en una copia local; GitHub es el repositorio central, no un requisito para abrir o editar notas. La interfaz separa tres estados: **edición sin guardar**, **guardado local con sincronización pendiente** y **sincronizado**.
+Embrace es una aplicación gráfica de escritorio en Rust. Antes de abrir el espacio de trabajo, la aplicación comprueba la vinculación local con GitHub. La primera vinculación requiere red; después las operaciones diarias leen y escriben en una copia local sin exigir conexión. La interfaz separa tres estados: **edición sin guardar**, **guardado local con sincronización pendiente** y **sincronizado**.
 
 ```text
 Interfaz gráfica: navegador, editor, búsqueda y estado

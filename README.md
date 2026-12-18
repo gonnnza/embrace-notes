@@ -1,6 +1,6 @@
 # Embrace Notes
 
-Embrace Notes es un editor gráfico de notas Markdown para escritorio, escrito en Rust. Trabajás directamente sobre archivos `.md` de una carpeta local, sin conexión y sin necesidad de configurar una cuenta de GitHub.
+Embrace Notes es un editor gráfico de notas Markdown para escritorio, escrito en Rust. La vinculación inicial con GitHub es obligatoria para cada carpeta. Después podés trabajar sin conexión sobre tus archivos `.md` locales.
 
 **Solo `Ctrl+G` guarda el texto del editor.** Podés escribir, pegar texto y deshacer cambios sin modificar el archivo original hasta que decidas guardar.
 
@@ -18,7 +18,7 @@ Sin argumentos, Embrace abre `~/Documentos/EmbraceNotes` y crea la carpeta si no
 
 ### Primera vinculación con GitHub
 
-La primera vez que abras una carpeta sin configurar, Embrace te pedirá vincular tu cuenta y el repositorio de notas. Pulsá `Esc` para trabajar solo en local. Si omitís la vinculación, el asistente vuelve a aparecer en el próximo inicio.
+La primera vez que abras una carpeta sin configurar, necesitás conexión para vincular tu cuenta y el repositorio de notas. Hasta completar la vinculación, el editor y la navegación permanecen bloqueados. Podés salir del asistente cerrando la aplicación.
 
 1. Cargá en el agente SSH una clave autorizada en GitHub. La identidad de `github.com` debe estar verificada en `~/.ssh/known_hosts`.
 2. Elegí **Identificar cuenta** en la pantalla inicial. Comprobá el usuario que muestra el asistente.

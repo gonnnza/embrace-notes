@@ -33,10 +33,15 @@ pub(super) fn supported_remote(url: &str) -> bool {
     github_path(url).is_some() || Path::new(url).is_absolute() || url.starts_with("file:///")
 }
 
-pub fn linked_account(root: &Path) -> Option<String> {
+pub fn configured_path(root: &Path) -> Option<String> {
     let repo = Repository::open(root).ok()?;
     let remote = repo.find_remote("embrace").ok()?;
-    let path = github_path(remote.url().ok()?)?;
+    github_path(remote.url().ok()?).map(str::to_owned)
+}
+
+pub fn linked_account(root: &Path) -> Option<String> {
+    let path = configured_path(root)?;
+    let repo = Repository::open(root).ok()?;
     let config = repo
         .config()
         .ok()?
@@ -227,7 +232,21 @@ impl Link {
 
     pub fn save(&self, root: &Path, main: Option<git2::Oid>) -> Result<(), &'static str> {
         let error = "No se pudo guardar la vinculación. Revisá los permisos de la carpeta.";
-        if setup_state(root) != Setup::FirstUse {
+        let state = setup_state(root);
+        // Complete a verified, pre-existing SSH remote without replacing its URL or tracking refs.
+        if state == Setup::Configured
+            && linked_account(root).is_none()
+            && configured_path(root)
+                .as_deref()
+                .is_some_and(|path| Some(path) == github_path(&self.url))
+        {
+            return Repository::open(root)
+                .and_then(|repo| repo.config())
+                .and_then(|config| config.open_level(git2::ConfigLevel::Local))
+                .and_then(|mut config| config.set_str(ACCOUNT_KEY, &self.account))
+                .map_err(|_| error);
+        }
+        if state != Setup::FirstUse {
             return Err("Ya hay una configuración de Embrace. Revisala antes de cambiarla.");
         }
         if let Some(tip) = main {
@@ -287,6 +306,29 @@ mod tests {
             parse_greeting("Hi owner/repo! You've successfully authenticated"),
             None
         );
+    }
+
+    #[test]
+    fn existing_remote_requires_a_matching_repository_to_complete_the_link() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let repo = Repository::init(root).unwrap();
+        let url = "ssh://git@github.com/team/notes.git";
+        repo.remote("embrace", url).unwrap();
+        assert!(linked_account(root).is_none());
+        assert!(
+            Link::new("user", "team/other")
+                .unwrap()
+                .save(root, None)
+                .is_err()
+        );
+        assert!(linked_account(root).is_none());
+        Link::new("user", "team/notes")
+            .unwrap()
+            .save(root, None)
+            .unwrap();
+        assert_eq!(linked_account(root).as_deref(), Some("@user · team/notes"));
+        assert_eq!(repo.find_remote("embrace").unwrap().url().unwrap(), url);
     }
 
     #[test]

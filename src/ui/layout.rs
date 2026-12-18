@@ -434,7 +434,6 @@ pub(super) fn link_screen(
                         Err(e)=>*error=e.to_string(),
                     }
                     if !error.is_empty(){ui.colored_label(ui.visuals().error_fg_color,error.as_str());}
-                    ui.weak("Esc para trabajar solo en local");
                     if ui.button("Salir").clicked(){ctx.send_viewport_cmd(ViewportCommand::Close);}
                 });
             });

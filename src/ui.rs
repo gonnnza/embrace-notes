@@ -32,11 +32,14 @@ impl App {
     pub fn new(ctx: &Context, root: PathBuf) -> io::Result<Self> {
         layout::style(ctx);
         let setup = match github::setup_state(&root) {
-            github::Setup::Configured => {
+            github::Setup::Configured if github::linked_account(&root).is_some() => {
                 return Ok(Self::Ready(Box::new(Workspace::new(root)?)));
             }
             github::Setup::FirstUse => sync::Setup::Start,
-            github::Setup::Invalid => sync::Setup::Invalid,
+            github::Setup::Configured if github::configured_path(&root).is_some() => {
+                sync::Setup::Start
+            }
+            _ => sync::Setup::Invalid,
         };
         Ok(Self::Link {
             root,
@@ -49,14 +52,6 @@ impl App {
         match self {
             Self::Ready(workspace) => workspace.frame(ctx),
             Self::Link { root, setup, error } => {
-                if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-                    match Workspace::new(root.clone()) {
-                        Ok(workspace) => *self = Self::Ready(Box::new(workspace)),
-                        Err(e) => *error = e.to_string(),
-                    }
-                    ctx.request_repaint();
-                    return;
-                }
                 let done = layout::link_screen(ctx, root, setup, error);
                 if done {
                     match Self::new(ctx, root.clone()) {
@@ -311,6 +306,43 @@ mod tests {
                 .push(ViewportEvent::Close);
         }
         let _ = ctx.run(input, |ctx| app.frame(ctx));
+    }
+
+    #[test]
+    fn setup_blocks_escape_and_editor_shortcuts_before_linking() {
+        let root = tempfile::tempdir().unwrap();
+        let ctx = Context::default();
+        let mut app = App::new(&ctx, root.path().to_owned()).unwrap();
+        for event in [
+            key(Key::Escape, Modifiers::NONE),
+            key(Key::N, Modifiers::CTRL),
+            key(Key::G, Modifiers::CTRL),
+        ] {
+            let _ = ctx.run(
+                RawInput {
+                    events: vec![event],
+                    ..Default::default()
+                },
+                |ctx| app.frame(ctx),
+            );
+            assert!(matches!(
+                app,
+                App::Link {
+                    setup: sync::Setup::Start,
+                    ..
+                }
+            ));
+        }
+        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 0);
+        let repo = git2::Repository::init(root.path()).unwrap();
+        repo.remote("embrace", "file:///tmp/notes.git").unwrap();
+        assert!(matches!(
+            App::new(&ctx, root.path().to_owned()).unwrap(),
+            App::Link {
+                setup: sync::Setup::Invalid,
+                ..
+            }
+        ));
     }
 
     #[test]
