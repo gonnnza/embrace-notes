@@ -1,8 +1,6 @@
 mod backlinks;
 mod history;
 pub use history::Version;
-mod trash;
-pub use trash::TrashedNote;
 
 use std::cell::RefCell;
 use std::fs;
@@ -215,32 +213,6 @@ impl Notebook {
         Ok(())
     }
 
-    /// Move the selected file only after the caller confirms the action.
-    pub fn trash_note(&self, name: &str) -> io::Result<()> {
-        if !valid_name(name) {
-            return Err(io::Error::other("Nombre de nota no válido"));
-        }
-        let directory = self.root.join(&self.current);
-        check_directory(&directory)?;
-        let path = directory.join(name);
-        if !path.symlink_metadata()?.is_file() {
-            return Err(io::Error::other("Solo se pueden eliminar notas"));
-        }
-        trash::move_to_trash(&self.root, &self.current.join(name), &path)?;
-        self.reindex_after_change();
-        Ok(())
-    }
-
-    pub fn trash_entries(&self) -> io::Result<Vec<TrashedNote>> {
-        trash::entries(&self.root)
-    }
-
-    pub fn restore_note(&self, note: &TrashedNote) -> io::Result<()> {
-        trash::restore(&self.root, note)?;
-        self.reindex_after_change();
-        Ok(())
-    }
-
     fn note_at(&self, folder: &Path, name: &str, create: bool) -> io::Result<NoteFile> {
         if !valid_name(name) {
             return Err(io::Error::other("Nombre de nota no válido"));
@@ -278,7 +250,7 @@ impl Notebook {
 pub(crate) fn valid_folder(name: &str) -> bool {
     !matches!(
         name,
-        "" | "." | ".." | ".git" | ".embrace-history" | trash::DIRECTORY
+        "" | "." | ".." | ".git" | ".embrace-history" | ".embrace-trash"
     ) && !name.contains(['/', '\\'])
         && !name.chars().any(char::is_control)
 }

@@ -192,8 +192,6 @@ impl Workspace {
             self.book.retry_sync();
         } else if key(Key::F6) {
             self.conflicts()?;
-        } else if key(Key::F8) {
-            self.trash()?;
         } else if key(Key::Escape) {
             self.navigate(Destination::Home)?;
         } else if let Some(page) = &mut self.page {
@@ -288,7 +286,12 @@ mod tests {
         }
     }
 
-    fn render(app: &mut Workspace, ctx: &Context, events: Vec<Event>, close: bool) {
+    fn render(
+        app: &mut Workspace,
+        ctx: &Context,
+        events: Vec<Event>,
+        close: bool,
+    ) -> egui::FullOutput {
         let mut input = RawInput {
             events,
             screen_rect: Some(egui::Rect::from_min_size(
@@ -305,7 +308,7 @@ mod tests {
                 .events
                 .push(ViewportEvent::Close);
         }
-        let _ = ctx.run(input, |ctx| app.frame(ctx));
+        ctx.run(input, |ctx| app.frame(ctx))
     }
 
     #[test]
@@ -371,6 +374,67 @@ mod tests {
         frame(&mut app, vec![key(Key::Escape, Modifiers::NONE)]);
         assert!(app.dirty() && !app.closing);
         assert_eq!(std::fs::read_to_string(file).unwrap(), "Línea uno\nDos");
+    }
+
+    #[test]
+    fn deletion_waits_for_explicit_confirmation_and_cancel_keeps_the_note() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("Local.md");
+        std::fs::write(&path, "Local").unwrap();
+        let ctx = Context::default();
+        layout::style(&ctx);
+        let mut app = Workspace::new(root.path().to_owned()).unwrap();
+        app.go(Destination::Open("Local.md".into(), 0)).unwrap();
+
+        app.dialog = Some(Dialog::Delete("Local.md".into()));
+        render(&mut app, &ctx, vec![], false);
+        render(
+            &mut app,
+            &ctx,
+            vec![key(Key::Enter, Modifiers::NONE)],
+            false,
+        );
+        assert!(path.exists());
+        render(
+            &mut app,
+            &ctx,
+            vec![key(Key::Escape, Modifiers::NONE)],
+            false,
+        );
+        assert!(app.dialog.is_none() && app.page.is_some());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "Local");
+
+        app.dialog = Some(Dialog::Delete("Local.md".into()));
+        render(&mut app, &ctx, vec![], false);
+        let output = render(&mut app, &ctx, vec![], false);
+        let pos = output
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == "Eliminar definitivamente" => {
+                    Some(text.pos + text.galley.rect.center().to_vec2())
+                }
+                _ => None,
+            })
+            .expect("confirmation button label");
+        for pressed in [true, false] {
+            render(
+                &mut app,
+                &ctx,
+                vec![
+                    Event::PointerMoved(pos),
+                    Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Modifiers::NONE,
+                    },
+                ],
+                false,
+            );
+        }
+        assert!(app.dialog.is_none() && app.page.is_none());
+        assert!(!path.exists() && app.entries.is_empty());
     }
 
     #[test]

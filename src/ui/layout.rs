@@ -219,9 +219,6 @@ impl Workspace {
             .show(ui, |ui| self.entries(ui))
             .inner?;
         ui.separator();
-        if row(ui, format!("{TRASH}   Papelera"), false) {
-            self.trash()?;
-        }
         if row(
             ui,
             format!(
@@ -275,7 +272,7 @@ impl Workspace {
                             });
                             ui.close();
                         }
-                        if !folder && ui.button("Enviar a la papelera").clicked() {
+                        if !folder && ui.button("Eliminar nota…").clicked() {
                             self.dialog = Some(Dialog::Delete(name.clone()));
                             ui.close();
                         }

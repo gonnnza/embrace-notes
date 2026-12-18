@@ -24,10 +24,10 @@ Interfaz gráfica: navegador, editor, búsqueda y estado
 
 | Componente | Responsabilidad |
 | --- | --- |
-| Interfaz gráfica | Mostrar las carpetas, el editor, la búsqueda, los enlaces entrantes, la papelera, el historial y el estado de sincronización. Traducir clics y teclas a acciones. |
+| Interfaz gráfica | Mostrar las carpetas, el editor, la búsqueda, los enlaces entrantes, el historial y el estado de sincronización. Traducir clics y teclas a acciones y pedir confirmación antes de eliminar una nota. |
 | Aplicación | Coordinar los casos de uso: abrir, editar, guardar, navegar, organizar, recuperar y sincronizar. Decidir qué hacer al cambiar de nota con una edición pendiente. |
 | Dominio | Representar notas, rutas, enlaces y estados de edición y sincronización. Resolver reglas como títulos duplicados y destinos inexistentes, sin depender de la terminal ni de Git. |
-| Almacenamiento e índice | Leer y escribir notas en disco, gestionar carpetas y papelera y mantener un índice local de títulos, contenido y enlaces. El índice es reconstruible y no es una fuente de verdad. |
+| Almacenamiento e índice | Leer, escribir y eliminar notas en disco, gestionar carpetas y mantener un índice local de títulos, contenido y enlaces. El índice es reconstruible y no es una fuente de verdad. |
 | Adaptador Git | Registrar versiones locales, consultar el historial, recibir y enviar cambios, detectar conflictos y clasificar errores de sincronización. |
 
 ### 2.1. Estructura de carpetas confirmada
@@ -72,7 +72,7 @@ La interfaz usa `eframe` y `egui` en Rust. La vinculación automática usa GitHu
 - **Formato confirmado:** un archivo Markdown (`.md`) por nota. Se propone un identificador estable en sus metadatos. La ruta relativa a la raíz del repositorio distingue notas con el mismo título, tanto en la búsqueda como al elegir el destino de un enlace.
 - **Enlaces confirmados:** usar Markdown estándar con rutas relativas a la carpeta de la nota de origen. El renombrado local de carpetas y el traslado o renombrado de notas recalculan los enlaces afectados en notas guardadas, sin usar identificadores internos ni tocar borradores; ver [DEC-02](formato-de-notas-y-enlaces.md).
 - **Búsqueda local:** mantener un índice en memoria compartido por la búsqueda y los enlaces entrantes, construido a partir de los archivos guardados. Actualizarlo al guardar, mover, renombrar, eliminar, restaurar o recibir cambios, y reconciliarlo con los archivos si detecta modificaciones en disco. El índice es reconstruible y no es una fuente de verdad.
-- **Papelera (`RF-16`):** después de confirmar, se mueve el archivo local a una entrada independiente de `.embrace-trash/` con su ruta original. La restauración recrea las carpetas necesarias sin seguir enlaces simbólicos ni sobrescribir una ruta ocupada. La papelera se excluye de la navegación y de las consultas.
+- **Eliminación (`RF-16`):** tras confirmar, se elimina el archivo local sin moverlo a una papelera y se actualiza el índice. Se rechazan enlaces simbólicos y rutas no válidas. El directorio heredado `.embrace-trash/` queda excluido de la navegación y las consultas, sin purgar su contenido.
 - **Enlaces entrantes (`RF-20`):** consultar los enlaces ya resueltos en el índice local desde la carpeta de cada origen. Cada nota que apunta al destino aparece una vez, por su ruta relativa. La consulta no requiere red ni un índice persistente.
 - **Historial (`RF-19`):** se consultan revisiones por ruta en el Git local y las copias previas de `.embrace-history/`, directorio reservado y excluido de la navegación. Cargar una versión en el editor no modifica el archivo hasta que se presiona `Ctrl+G`.
 - **Configuración y borradores:** guardar la configuración específica del equipo fuera del repositorio. El texto sin guardar vive en memoria y nunca se incluye en un envío a GitHub.

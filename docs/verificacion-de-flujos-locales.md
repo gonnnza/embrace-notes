@@ -19,11 +19,11 @@ La recepción automática y la clasificación de errores se comprobaron en la ve
 
 En una pseudoterminal se comprobó la creación con `c`, el renombrado con `r` y la apertura mediante `Ctrl+O` de una nota enlazada después del renombrado. Las pruebas automatizadas cubren subcarpetas, destinos relativos, nombres ocupados y restauración de enlaces cuando falla el renombrado. No se usó GitHub.
 
-## Verificación adicional: sincronización, papelera y enlaces entrantes
+## Verificación adicional: sincronización, eliminación y enlaces entrantes
 
 - `RF-12`: con un borrador activo, `F5` reintenta el envío sin volver a guardar. Al recuperar el remoto, la versión guardada llega y el borrador sigue intacto.
 - `RF-13`: dos copias con cambios incompatibles conservan las dos versiones sin sobrescribirlas. `F6` muestra la ruta en conflicto y el aviso persiste al reabrir.
-- `RF-16`: se comprobó cancelar y confirmar el envío a la papelera, reiniciar y restaurar sin red. Si la ruta original ya está ocupada, la nota que la ocupa queda intacta y la eliminada sigue en la papelera.
+- `RF-16`: las pruebas cubren cancelar y confirmar la eliminación local, comprobar que no se crea una papelera y rechazar rutas no válidas o enlaces simbólicos.
 - `RF-20`: `F7` muestra solo notas con enlaces reales al destino, no menciones ni enlaces a homónimos de otra carpeta. Se comprobó la apertura del resultado y el estado sin enlaces.
 
 ## Verificación de movimientos, recepción, resolución e historial

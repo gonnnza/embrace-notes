@@ -53,7 +53,7 @@ Se había planteado guardar automáticamente al cambiar de nota y luego usar `Ct
 - La primera versión admite cuatro formas de organización combinables: notas sueltas con búsqueda, carpetas por tema o proyecto, diario con títulos por fecha y notas índice con enlaces. El diario y los índices se crean manualmente en Markdown, sin tipos ni estructuras obligatorias; ver [DEC-06](tipos-y-organizacion-de-notas.md).
 - Se pueden renombrar y mover notas sin romper los enlaces existentes ni guardar automáticamente cambios de edición pendientes.
 - Se pueden crear y renombrar carpetas sin romper los enlaces a las notas que contienen.
-- Las notas se pueden enviar a la papelera con confirmación y recuperar sin conexión sin sobrescribir otra nota.
+- Las notas se eliminan directamente del disco, incluso sin conexión, tras una confirmación explícita (`RF-16`). No hay papelera ni opción de deshacer. No se purgan automáticamente los archivos de la papelera anterior ni se modifican las copias de GitHub o el historial de Git.
 - Se pueden consultar versiones anteriores disponibles en el historial local y cargarlas en el editor. La versión actual solo se reemplaza con `Ctrl+G`.
 - Desde una nota se pueden consultar y abrir las notas que la enlazan, incluso sin conexión.
 - La búsqueda muestra la ruta de cada nota relativa a la raíz del repositorio. Al enlazar un título repetido, se elige el destino por su ruta; la aplicación no selecciona una nota automáticamente.

@@ -3,7 +3,7 @@ use super::*;
 use egui::{Modal, ScrollArea, TextEdit, Ui};
 use embrace_notes::{
     application::search::{Query, SearchResults},
-    infrastructure::filesystem::{TrashedNote, Version},
+    infrastructure::filesystem::Version,
 };
 
 pub(super) enum Name {
@@ -17,7 +17,6 @@ pub(super) enum Dialog {
     Name(Name, String, bool),
     Discard(Destination),
     Delete(String),
-    Trash(Vec<TrashedNote>),
     Backlinks(Vec<PathBuf>),
     History(Vec<Version>, usize),
     Search {
@@ -67,11 +66,6 @@ impl Workspace {
         Ok(())
     }
 
-    pub fn trash(&mut self) -> io::Result<()> {
-        self.dialog = Some(Dialog::Trash(self.book.trash_entries()?));
-        Ok(())
-    }
-
     fn submit(&mut self, action: &Name, value: &str) -> io::Result<()> {
         let note = || {
             if value.ends_with(".md") {
@@ -111,7 +105,11 @@ impl Workspace {
                 },
             ));
             ui.spacing_mut().item_spacing.y = 10.;
-            let result = self.dialog_content(ui, &mut dialog);
+            let result = if cancel && matches!(dialog, Dialog::Delete(_)) {
+                Ok(false)
+            } else {
+                self.dialog_content(ui, &mut dialog)
+            };
             if let Err(error) = &result {
                 self.notice = error.to_string();
             }
@@ -119,10 +117,10 @@ impl Workspace {
                 ui.colored_label(ui.visuals().error_fg_color, &self.notice);
             }
             cancel |= ui
-                .button(if matches!(dialog, Dialog::Discard(_)) {
-                    "Seguir editando"
-                } else {
-                    "Cerrar  ·  Esc"
+                .button(match dialog {
+                    Dialog::Discard(_) => "Seguir editando",
+                    Dialog::Delete(_) => "Cancelar  ·  Esc",
+                    _ => "Cerrar  ·  Esc",
                 })
                 .clicked();
             matches!(result, Ok(true))
@@ -176,40 +174,19 @@ impl Workspace {
                 }
             }
             Dialog::Delete(name) => {
-                ui.heading("¿Enviar a la papelera?");
+                ui.heading("¿Eliminar esta nota?");
                 let path = self.book.current().join(&*name);
                 ui.label(path.display().to_string());
-                if primary(ui, "Enviar a la papelera") {
-                    if self.page.as_ref().is_some_and(|p| p.path == path) {
+                ui.label("El archivo se borrará de este equipo. No se puede deshacer.");
+                if primary(ui, "Eliminar definitivamente") {
+                    let is_open = self.page.as_ref().is_some_and(|p| p.path == path);
+                    if is_open {
                         self.require_clean()?;
-                        self.book.trash_note(name)?;
-                        self.page = None;
-                    } else {
-                        self.book.trash_note(name)?;
                     }
-                    self.refresh()?;
-                    return Ok(true);
-                }
-            }
-            Dialog::Trash(notes) => {
-                ui.heading("Papelera");
-                if notes.is_empty() {
-                    ui.weak("No hay notas eliminadas.");
-                }
-                let selected = ScrollArea::vertical()
-                    .max_height(height)
-                    .show(ui, |ui| {
-                        notes.iter().find(|note| {
-                            row(
-                                ui,
-                                format!("Restaurar   ·   {}", note.original().display()),
-                                false,
-                            )
-                        })
-                    })
-                    .inner;
-                if let Some(note) = selected {
-                    self.book.restore_note(note)?;
+                    self.book.delete_note(name)?;
+                    if is_open {
+                        self.page = None;
+                    }
                     self.refresh()?;
                     return Ok(true);
                 }

@@ -35,7 +35,6 @@ La barra de formato inserta títulos, negrita, cursiva, listas, tareas, citas, c
 | Pantalla | Tecla | Acción |
 | --- | --- | --- |
 | Inicio o editor | `Ctrl+N` | Empezar una nota nueva |
-| Inicio o editor | `F8` | Abrir la papelera |
 | Inicio o editor | `Ctrl+K` | Buscar por título |
 | Inicio o editor | `Ctrl+F` | Buscar texto en las notas guardadas |
 | Nombre de nota o carpeta | `Enter` / `Esc` | Confirmar el nombre o cancelar |
@@ -79,11 +78,11 @@ Por ejemplo, desde `diario/Hoy.md` el enlace a `trabajo/Ideas.md` queda como `[I
 
 Pulsá `F7` en una nota para ver qué otras notas guardadas la enlazan. La lista muestra cada ruta relativa una sola vez. Hacé clic para abrir la nota de origen, o pulsá `Esc` para seguir editando. Si tenés cambios sin guardar, podés volver al borrador o descartarlo explícitamente.
 
-## Papelera local
+## Eliminar una nota
 
-Desde el menú `…` de una nota, elegí **Enviar a la papelera**. Confirmá o cancelá con `Esc`. Las notas eliminadas no aparecen en la navegación, la búsqueda ni los enlaces entrantes.
+Desde el menú `…` de una nota, elegí **Eliminar nota…**. Revisá la ruta y pulsá **Eliminar definitivamente** o cancelá con `Esc`. Si la nota está abierta con cambios sin guardar, guardalos o descartalos antes de eliminarla.
 
-Para recuperar una nota sin conexión, pulsá `F8` y hacé clic en **Restaurar** junto a la ruta original. Si esa ruta está ocupada, la otra nota queda intacta y la eliminada sigue en la papelera. La papelera se conserva en `.embrace-trash/` dentro de la carpeta de notas. Eliminar y restaurar son operaciones locales; no eliminan una copia que ya esté en GitHub.
+La eliminación borra el archivo local sin papelera ni opción de deshacer. No borra copias que ya estén en GitHub ni reescribe el historial. Si existe una carpeta `.embrace-trash/` de una versión anterior, Embrace deja su contenido intacto.
 
 ## Trabajo sin conexión
 
