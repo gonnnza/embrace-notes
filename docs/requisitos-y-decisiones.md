@@ -11,6 +11,7 @@ La [arquitectura propuesta](arquitectura.md) describe cómo se implementarían e
 - **Uso:** personal y diario. No se requiere colaboración para la primera versión.
 - **Interfaz:** CLI en Rust con un navegador interactivo de notas inspirado en Obsidian y Notion. La inspiración se refiere a la navegación descrita abajo; no implica paridad con esas aplicaciones.
 - **Repositorio central:** GitHub. La aplicación debe permitir trabajar sin conexión y enviar los cambios guardados al repositorio.
+- **Formato de notas y enlaces:** un archivo Markdown (`.md`) por nota. Los enlaces usan Markdown estándar con rutas relativas a la carpeta de la nota de origen, por ejemplo `[Ideas](trabajo/Ideas.md)`. La identidad interna y la actualización de rutas se tratan en [DEC-02](formato-de-notas-y-enlaces.md).
 - **Estructura del código:** un solo proyecto Cargo, organizado por capas en `src/` y por funcionalidad dentro de cada capa. El [árbol de referencia](arquitectura.md#21-estructura-de-carpetas-confirmada) no obliga a crear módulos vacíos.
 
 ## Navegación: alcance de la primera versión
@@ -57,7 +58,7 @@ Se había planteado guardar automáticamente al cambiar de nota y luego usar `Ct
 
 ## Propuestas por validar
 
-- **Datos y enlaces:** usar archivos Markdown y enlaces con la sintaxis `[[Otra nota]]`.
+- **Identidad de notas:** evaluar un identificador interno estable y cómo usarlo para actualizar los enlaces al mover notas o carpetas; ver [DEC-02](formato-de-notas-y-enlaces.md).
 - **GitHub:** usar un repositorio privado y el Git instalado en el equipo, sin que la aplicación pida ni almacene un token propio.
 - **Estándares de desarrollo:** usar `rustfmt` y `clippy`, probar los flujos principales y mostrar errores que indiquen qué pasó y cómo seguir.
 

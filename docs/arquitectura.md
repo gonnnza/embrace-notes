@@ -67,8 +67,8 @@ Por ejemplo, para `RF-06` y `RF-08`, la interfaz detecta `Ctrl+G`, la aplicació
 
 ## 3. Modelo de datos y enlaces
 
-- **Formato propuesto:** un archivo Markdown por nota, con un identificador estable en sus metadatos. La ruta relativa a la raíz del repositorio distingue notas con el mismo título, tanto en la búsqueda como al elegir el destino de un enlace.
-- **Identidad de los enlaces:** se propone guardar el identificador estable del destino y mostrar su ruta actual en la interfaz. Así, al mover una nota o renombrar una carpeta, no hace falta reescribir en segundo plano el contenido de otras notas. La sintaxis exacta del enlace queda abierta.
+- **Formato confirmado:** un archivo Markdown (`.md`) por nota. Se propone un identificador estable en sus metadatos. La ruta relativa a la raíz del repositorio distingue notas con el mismo título, tanto en la búsqueda como al elegir el destino de un enlace.
+- **Enlaces confirmados:** usar Markdown estándar con rutas relativas a la carpeta de la nota de origen. Se propone un identificador interno para reconocer el destino cuando cambia de ruta. Queda por definir cómo actualizar los enlaces al mover notas o carpetas sin guardar ni perder borradores; ver [DEC-02](formato-de-notas-y-enlaces.md).
 - **Búsqueda local:** empezar con un índice en memoria, construido a partir de los archivos guardados. Actualizarlo al guardar, mover, eliminar o recibir cambios. Usar los enlaces indexados para calcular qué notas apuntan a la nota actual, sin necesitar conexión.
 - **Papelera:** conservar la nota y su ruta original en un área reservada del repositorio. Restaurar no sobrescribe una nota que ya ocupe esa ruta.
 - **Historial:** consultar las versiones disponibles en el Git local. Cargar una versión en el editor no modifica el archivo hasta que se presiona `Ctrl+G`.
@@ -103,6 +103,6 @@ La interfaz no permite que acciones como renombrar, mover, recibir cambios o rei
 ## 7. Decisiones técnicas abiertas
 
 - Cuándo iniciar la recepción de cambios y si el envío debe reintentarse automáticamente al recuperar la conexión.
-- Formato definitivo de los archivos y de los enlaces, incluida la legibilidad de los enlaces fuera de Embrace.
+- Identidad interna de las notas y estrategia para actualizar enlaces al mover archivos: [DEC-02](formato-de-notas-y-enlaces.md).
 - Estrategia Git exacta para preparar, aplicar y recuperar una integración interrumpida. Debe preservar ambas versiones y evitar que un conflicto deje el espacio de notas a medio actualizar.
 - Bibliotecas de terminal, requisitos del editor y plataformas soportadas: [evaluación y recomendación de DEC-01](terminal-y-editor.md).
