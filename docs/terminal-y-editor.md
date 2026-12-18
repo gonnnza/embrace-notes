@@ -2,7 +2,9 @@
 
 **Decisión vigente:** reemplazar la terminal por una ventana nativa en Rust con `eframe` y `egui`, iconos de `egui-phosphor` y vista previa con `egui_commonmark`. La interfaz usa un tema oscuro independiente del tema del sistema. La plataforma inicial es Linux con X11 o Wayland y OpenGL.
 
-El [editor local](../README.md#editor-local) usa un búfer Markdown. La barra de formato modifica el texto seleccionado y la vista previa muestra el borrador. Solo `Ctrl+G` guarda. Al cerrar la ventana o navegar con cambios se ofrece descartarlos o continuar la edición. La pantalla de vinculación con GitHub precede al editor hasta que la carpeta queda vinculada.
+El [editor local](../README.md#editor-local) usa un búfer Markdown. La barra de formato modifica el texto seleccionado y la vista previa muestra el borrador. Solo `Ctrl+G` guarda. Al cerrar la ventana o navegar con cambios se ofrece descartarlos o continuar la edición.
+
+En la barra lateral, el encabezado «Páginas» incluye los iconos de «Nueva carpeta» y «Nueva nota» (RF-18 y RF-01). Sus nombres aparecen al pasar el cursor.
 
 ## Antecedentes de la interfaz de terminal (reemplazada)
 

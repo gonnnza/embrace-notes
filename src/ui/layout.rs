@@ -186,16 +186,16 @@ impl Workspace {
         if row(ui, format!("{MAGNIFYING_GLASS}   Buscar     Ctrl+K"), false) {
             self.search(SearchField::Title, false);
         }
-        if row(ui, format!("{NOTE_PENCIL}   Nueva nota"), false) {
-            self.name(Name::Note);
-        }
         ui.add_space(16.);
         ui.horizontal(|ui| {
             ui.weak("Páginas");
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui.button(NOTE_PENCIL).on_hover_text("Nueva nota").clicked() {
+                    self.name(Name::Note);
+                }
                 if ui
                     .button(FOLDER_PLUS)
-                    .on_hover_text("Crear carpeta")
+                    .on_hover_text("Nueva carpeta")
                     .clicked()
                 {
                     self.name(Name::Folder);
