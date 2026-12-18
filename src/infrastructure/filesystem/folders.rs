@@ -41,9 +41,11 @@ impl Notebook {
                         let path = self.root.join(&relative);
                         check_directory(path.parent().unwrap())?;
                         let original = read_note(&path)?;
-                        if let Some(updated) =
-                            rewrite_folder_links(&original, &relative, &old, &new)
-                        {
+                        let updated = rewrite_folder_links(&original, &relative, &old, &new)
+                            .map_err(|error| {
+                                io::Error::other(format!("{}: {error}", relative.display()))
+                            })?;
+                        if let Some(updated) = updated {
                             // Keep backups outside the directory that is about to be renamed.
                             let backup_dir = if path.starts_with(&source) {
                                 source.parent().unwrap()
@@ -212,4 +214,57 @@ fn apply_rewrites(
         return Err(error);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_destination_created_during_preparation_does_not_overwrite_or_break_links() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().canonicalize().unwrap();
+        let source = dir.join("old");
+        let destination = dir.join("new");
+        let index = dir.join("Index.md");
+        fs::create_dir(&source).unwrap();
+        fs::write(&index, "[Link](old/Note.md)").unwrap();
+        let update = PreparedRewrite::new(
+            &index,
+            "[Link](old/Note.md)".into(),
+            "[Link](new/Note.md)".into(),
+            &dir,
+        )
+        .unwrap();
+
+        let error = apply_rewrites(vec![update], || {
+            fs::create_dir(&destination)?;
+            renameat_with(CWD, &source, CWD, &destination, RenameFlags::NOREPLACE)
+                .map_err(io::Error::from)
+        })
+        .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert!(source.is_dir());
+        assert!(destination.is_dir());
+        assert_eq!(fs::read_to_string(index).unwrap(), "[Link](old/Note.md)");
+        assert_eq!(fs::read_dir(dir).unwrap().count(), 3);
+    }
+
+    #[test]
+    fn rollback_preserves_a_concurrent_edit_and_keeps_the_backup() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().canonicalize().unwrap();
+        let note = dir.join("Note.md");
+        fs::write(&note, "Before").unwrap();
+        let update = PreparedRewrite::new(&note, "Before".into(), "After".into(), &dir).unwrap();
+        let backup = update.backup.path().to_owned();
+        let error = apply_rewrites(vec![update], || {
+            fs::write(&note, "External edit")?;
+            Err(io::Error::other("Rename failed"))
+        })
+        .unwrap_err();
+        assert!(error.to_string().contains(backup.to_str().unwrap()));
+        assert_eq!(fs::read_to_string(backup).unwrap(), "Before");
+        assert_eq!(fs::read_to_string(note).unwrap(), "External edit");
+    }
 }
