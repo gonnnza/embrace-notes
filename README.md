@@ -33,6 +33,7 @@ Para crear tu primera nota, pulsá `n`, escribí `Ideas` y confirmá con `Enter`
 | Pantalla | Tecla | Acción |
 | --- | --- | --- |
 | Lista | `n` | Empezar una nota nueva |
+| Lista | `c` / `r` | Crear una carpeta o renombrar la carpeta seleccionada |
 | Lista | `↑` / `↓` y `Enter` | Elegir y abrir una nota |
 | Lista | `Enter` o `→` sobre una carpeta | Entrar en la carpeta |
 | Lista | `←` o `Retroceso` | Subir un nivel sin salir de la carpeta raíz |

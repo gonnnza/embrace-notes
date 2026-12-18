@@ -333,6 +333,7 @@ dependencies = [
  "pulldown-cmark",
  "ratatui",
  "ratatui-textarea",
+ "rustix",
  "ssh2",
  "tempfile",
 ]

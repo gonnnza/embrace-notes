@@ -10,6 +10,8 @@ use crate::application::editing::CheckpointStore;
 use crate::application::search::{Query, SearchField, SearchHit, SearchResults};
 use crate::application::sync::{SavedChanges, SyncStatus};
 
+mod folders;
+
 pub struct Notebook {
     root: PathBuf,
     current: PathBuf,

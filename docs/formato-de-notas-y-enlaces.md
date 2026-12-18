@@ -37,4 +37,10 @@ GitHub y Obsidian pueden usar enlaces Markdown relativos. Notion importa y expor
 - **`[[Ideas]]`:** familiar en Obsidian, pero no es un enlace Markdown estándar y el título solo es ambiguo.
 - **`[Ideas](embrace:note/UUID)`:** conserva el destino sin reescribir notas, pero GitHub y otros visores no tienen por qué abrir un enlace con el esquema `embrace:`.
 
-Antes de implementar los movimientos, hay que definir cómo actualizar las referencias como parte de la operación, qué hacer si una nota afectada tiene un borrador y cómo recuperarse si una actualización falla. No se debe guardar, descartar ni sobrescribir un borrador como efecto secundario. El requisito cubre movimientos y renombres desde Embrace; los hechos fuera de la aplicación no tienen la misma garantía.
+### Renombrado local de carpetas (`RF-18`)
+
+- El navegador opera sobre carpetas hijas de la carpeta visible. El renombrado recalcula las rutas relativas de enlaces Markdown tanto hacia las notas de la carpeta como desde ellas, sin asignar IDs ni cambiar los enlaces que ya resuelven al destino correcto.
+- La operación trabaja sobre archivos guardados y solo está disponible en el navegador; no lee ni guarda borradores. Tampoco encola cambios en GitHub: el envío de renombres, que necesita registrar tanto altas como bajas, queda fuera de este flujo local.
+- Se preparan las reescrituras y sus copias de respaldo antes de cambiar los archivos. Si falla una escritura o el renombrado, se restauran las reescrituras ya aplicadas. Si la restauración falla, se informa dónde quedó cada copia que no se pudo restaurar. No hay recuperación automática tras terminar el proceso de forma abrupta.
+
+Mover archivos y resolver cambios hechos fuera de Embrace quedan fuera de esta implementación. Antes de agregar movimientos hay que definir cómo tratar borradores afectados sin guardarlos ni perderlos.

@@ -1,0 +1,215 @@
+use std::fs::{self, Permissions};
+use std::io::{self, Write};
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+
+use rustix::fs::{CWD, RenameFlags, renameat_with};
+use tempfile::{Builder, NamedTempFile};
+
+use super::{Entry, Notebook, check_directory, read_note, valid_folder};
+use crate::domain::links::rewrite_folder_links;
+
+impl Notebook {
+    pub fn create_folder(&self, name: &str) -> io::Result<()> {
+        let path = self.folder_path(name)?;
+        fs::create_dir(path).map_err(folder_error)
+    }
+
+    pub fn rename_folder(&self, name: &str, new_name: &str) -> io::Result<()> {
+        let source = self.folder_path(name)?;
+        let destination = self.folder_path(new_name)?;
+        check_directory(&source)?;
+        if name == new_name {
+            return Ok(());
+        }
+        match destination.symlink_metadata() {
+            Ok(_) => return Err(name_occupied()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => (),
+            Err(error) => return Err(error),
+        }
+
+        let mut updates = Vec::new();
+        let mut folders = vec![PathBuf::new()];
+        let old = self.current.join(name);
+        let new = self.current.join(new_name);
+        while let Some(folder) = folders.pop() {
+            for entry in self.entries_at(&folder)? {
+                match entry {
+                    Entry::Folder(name) => folders.push(folder.join(name)),
+                    Entry::Note(name) => {
+                        let relative = folder.join(name);
+                        let path = self.root.join(&relative);
+                        check_directory(path.parent().unwrap())?;
+                        let original = read_note(&path)?;
+                        if let Some(updated) =
+                            rewrite_folder_links(&original, &relative, &old, &new)
+                        {
+                            // Keep backups outside the directory that is about to be renamed.
+                            let backup_dir = if path.starts_with(&source) {
+                                source.parent().unwrap()
+                            } else {
+                                path.parent().unwrap()
+                            };
+                            updates
+                                .push(PreparedRewrite::new(&path, original, updated, backup_dir)?);
+                        }
+                    }
+                }
+            }
+        }
+        apply_rewrites(updates, || {
+            check_directory(source.parent().unwrap())?;
+            check_directory(&source)?;
+            renameat_with(CWD, &source, CWD, &destination, RenameFlags::NOREPLACE)
+                .map_err(|error| folder_error(error.into()))
+        })
+    }
+
+    fn folder_path(&self, name: &str) -> io::Result<PathBuf> {
+        if name.trim().is_empty() || !valid_folder(name) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Nombre de carpeta no válido",
+            ));
+        }
+        let parent = self.root.join(&self.current);
+        check_directory(&parent)?;
+        Ok(parent.join(name))
+    }
+}
+
+fn name_occupied() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "Ya existe una entrada con ese nombre",
+    )
+}
+
+fn folder_error(error: io::Error) -> io::Error {
+    if error.kind() == io::ErrorKind::AlreadyExists {
+        name_occupied()
+    } else {
+        error
+    }
+}
+
+struct PreparedRewrite {
+    path: PathBuf,
+    original: String,
+    updated: String,
+    replacement: NamedTempFile,
+    backup: NamedTempFile,
+}
+
+impl PreparedRewrite {
+    fn new(path: &Path, original: String, updated: String, backup_dir: &Path) -> io::Result<Self> {
+        let permissions = path.symlink_metadata()?.permissions();
+        if permissions.readonly() {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!("La nota {} es de solo lectura", path.display()),
+            ));
+        }
+        let parent = path.parent().unwrap();
+        if parent != backup_dir && parent.metadata()?.dev() != backup_dir.metadata()?.dev() {
+            return Err(io::Error::other(format!(
+                "No se puede respaldar la nota {} en el mismo sistema de archivos",
+                path.display()
+            )));
+        }
+        let replacement = stage(parent, ".embrace-links-", &updated, &permissions)?;
+        let backup = stage(backup_dir, ".embrace-backup-", &original, &permissions)?;
+        Ok(Self {
+            path: path.to_owned(),
+            original,
+            updated,
+            replacement,
+            backup,
+        })
+    }
+
+    fn apply(self) -> io::Result<AppliedRewrite> {
+        check_unchanged(&self.path, &self.original)?;
+        self.replacement.persist(&self.path)?;
+        Ok(AppliedRewrite {
+            path: self.path,
+            updated: self.updated,
+            backup: self.backup,
+        })
+    }
+}
+
+struct AppliedRewrite {
+    path: PathBuf,
+    updated: String,
+    backup: NamedTempFile,
+}
+
+impl AppliedRewrite {
+    fn restore(self) -> Result<(), String> {
+        let (backup, error) = match check_unchanged(&self.path, &self.updated) {
+            Err(error) => (self.backup, error),
+            Ok(()) => match self.backup.persist(&self.path) {
+                Ok(_) => return Ok(()),
+                Err(error) => (error.file, error.error),
+            },
+        };
+        // Disable automatic deletion even if the original path can no longer be reached.
+        let (_, mut backup_path) = backup.into_parts();
+        backup_path.disable_cleanup(true);
+        Err(format!(
+            "No se pudo restaurar {}: {error}. Copia: {}",
+            self.path.display(),
+            backup_path.display()
+        ))
+    }
+}
+
+fn stage(
+    parent: &Path,
+    prefix: &str,
+    text: &str,
+    permissions: &Permissions,
+) -> io::Result<NamedTempFile> {
+    let mut file = Builder::new().prefix(prefix).tempfile_in(parent)?;
+    file.write_all(text.as_bytes())?;
+    file.as_file().set_permissions(permissions.clone())?;
+    file.as_file().sync_all()?;
+    Ok(file)
+}
+
+fn check_unchanged(path: &Path, expected: &str) -> io::Result<()> {
+    check_directory(path.parent().unwrap())?;
+    if read_note(path)? != expected {
+        return Err(io::Error::other(format!(
+            "La nota {} cambió en disco",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
+fn apply_rewrites(
+    updates: Vec<PreparedRewrite>,
+    rename: impl FnOnce() -> io::Result<()>,
+) -> io::Result<()> {
+    let mut applied = Vec::new();
+    let result = (|| {
+        for update in updates {
+            applied.push(update.apply()?);
+        }
+        rename()
+    })();
+    if let Err(error) = result {
+        let failures: Vec<_> = applied
+            .into_iter()
+            .rev()
+            .filter_map(|update| update.restore().err())
+            .collect();
+        if !failures.is_empty() {
+            return Err(io::Error::other(format!("{error}. {}", failures.join(" "))));
+        }
+        return Err(error);
+    }
+    Ok(())
+}

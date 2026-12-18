@@ -1,7 +1,8 @@
+use std::ops::Range;
 use std::path::{Component, Path, PathBuf};
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
-use pulldown_cmark::{Event, LinkType, Parser, Tag};
+use pulldown_cmark::{Event, LinkType, Parser, Tag, TagEnd};
 
 const PATH_ESCAPE: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'/')
@@ -12,6 +13,15 @@ const PATH_ESCAPE: &AsciiSet = &NON_ALPHANUMERIC
 
 /// Both paths are relative to the notebook root, not to the current browser folder.
 pub fn markdown_link(source: &Path, target: &Path) -> Option<String> {
+    let label = target
+        .file_stem()?
+        .to_str()?
+        .replace('[', "\\[")
+        .replace(']', "\\]");
+    Some(format!("[{label}]({})", relative_url(source, target)?))
+}
+
+fn relative_url(source: &Path, target: &Path) -> Option<String> {
     let parent = source.parent()?;
     let common = parent
         .components()
@@ -23,13 +33,7 @@ pub fn markdown_link(source: &Path, target: &Path) -> Option<String> {
         relative.push("..");
     }
     relative.extend(target.components().skip(common));
-    let label = target
-        .file_stem()?
-        .to_str()?
-        .replace('[', "\\[")
-        .replace(']', "\\]");
-    let path = utf8_percent_encode(relative.to_str()?, PATH_ESCAPE);
-    Some(format!("[{label}]({path})"))
+    Some(utf8_percent_encode(relative.to_str()?, PATH_ESCAPE).to_string())
 }
 
 /// The widget reports character positions, whereas Markdown offsets are bytes.
@@ -84,6 +88,127 @@ pub fn resolve_link(source: &Path, destination: &str) -> Option<PathBuf> {
     Some(target)
 }
 
+/// Rebase local Markdown destinations without changing labels, titles or surrounding bytes.
+pub fn rewrite_folder_links(
+    text: &str,
+    source: &Path,
+    old_folder: &Path,
+    new_folder: &Path,
+) -> Option<String> {
+    let relocated = |path: &Path| match path.strip_prefix(old_folder) {
+        Ok(suffix) => new_folder.join(suffix),
+        Err(_) => path.to_path_buf(),
+    };
+    let new_source = relocated(source);
+    let mut edits = Vec::new();
+    let mut plan = |url: &str, range| {
+        let Some(target) = resolve_link(source, url) else {
+            return;
+        };
+        let target = relocated(&target);
+        if resolve_link(&new_source, url).as_ref() == Some(&target) {
+            return;
+        }
+        if let Some(range) = range
+            && let Some(mut path) = relative_url(&new_source, &target)
+        {
+            if let Some(start) = url.find(['?', '#']) {
+                const SUFFIX_ESCAPE: &AsciiSet = &percent_encoding::CONTROLS
+                    .add(b' ')
+                    .add(b'(')
+                    .add(b')')
+                    .add(b'<')
+                    .add(b'>')
+                    .add(b'\\');
+                let suffix = utf8_percent_encode(&url[start..], SUFFIX_ESCAPE).to_string();
+                path.push_str(&suffix.replace('&', "&amp;"));
+            }
+            edits.push((range, path));
+        }
+    };
+
+    let parser = Parser::new(text);
+    for (_, definition) in parser.reference_definitions().iter() {
+        let raw = &text[definition.span.clone()];
+        // The parser has already validated the definition. Skip escaped label characters.
+        let mut bytes = raw.bytes().enumerate();
+        while let Some((i, byte)) = bytes.next() {
+            if byte == b'\\' {
+                bytes.next();
+            } else if byte == b']' && raw.as_bytes().get(i + 1) == Some(&b':') {
+                let start = definition.span.start + i + 2;
+                plan(
+                    &definition.dest,
+                    destination_range(text, start..definition.span.end),
+                );
+                break;
+            }
+        }
+    }
+
+    let mut inline = Vec::<(String, Range<usize>, usize)>::new();
+    for (event, span) in parser.into_offset_iter() {
+        if event == Event::End(TagEnd::Link)
+            && inline.last().is_some_and(|(_, range, _)| *range == span)
+        {
+            let (url, range, label_end) = inline.pop().unwrap();
+            let destination = text[label_end..range.end]
+                .find("](")
+                .and_then(|offset| destination_range(text, label_end + offset + 2..range.end));
+            plan(&url, destination);
+            continue;
+        }
+        if let Some((_, range, label_end)) = inline.last_mut()
+            && span.end < range.end
+        {
+            *label_end = (*label_end).max(span.end);
+        }
+        if let Event::Start(Tag::Link {
+            link_type: LinkType::Inline,
+            dest_url,
+            ..
+        }) = event
+        {
+            let start = span.start + 1;
+            inline.push((dest_url.into_string(), span, start));
+        }
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    edits.sort_unstable_by_key(|(range, _)| range.start);
+    let mut updated = text.to_owned();
+    for (range, replacement) in edits.into_iter().rev() {
+        updated.replace_range(range, &replacement);
+    }
+    Some(updated)
+}
+
+fn destination_range(text: &str, span: Range<usize>) -> Option<Range<usize>> {
+    let bytes = text.as_bytes();
+    let mut start = span.start;
+    while start < span.end && bytes[start].is_ascii_whitespace() {
+        start += 1;
+    }
+    let angled = bytes.get(start) == Some(&b'<');
+    start += usize::from(angled);
+    let mut nesting = 0;
+    let mut i = start;
+    while i < span.end {
+        match bytes[i] {
+            b'\\' if bytes.get(i + 1).is_some_and(u8::is_ascii_punctuation) => i += 1,
+            b'>' if angled => break,
+            b'(' if !angled => nesting += 1,
+            b')' if !angled && nesting == 0 => break,
+            b')' if !angled => nesting -= 1,
+            byte if !angled && byte.is_ascii_whitespace() => break,
+            _ => (),
+        }
+        i += 1;
+    }
+    (i > start).then_some(start..i)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -128,6 +253,36 @@ mod tests {
         assert_eq!(
             resolve_link(source, "../Ideas.md#section").unwrap(),
             Path::new("Ideas.md")
+        );
+    }
+
+    #[test]
+    fn rewriting_changes_destinations_but_preserves_markdown_and_line_endings() {
+        let original = concat!(
+            "[**Á** ![icon](icon.png)](<work/A (1).md#today> \"title\")\r\n",
+            "[nested [label]](work/B.md?mode=1&x=2#section)\r\n",
+            "[](work/B.md) [escape\\]](work/B.md)\r\n",
+            "`[code](work/B.md)` ![image](work/B.md) [web](https://example.org/work/B.md)\r\n",
+            "[via reference][ref]\r\n\r\n",
+            "[ref]: <work/B.md> 'unchanged title'\r\n",
+        );
+        let rewritten = rewrite_folder_links(
+            original,
+            Path::new("Root.md"),
+            Path::new("work"),
+            Path::new("New folder"),
+        )
+        .unwrap();
+        assert_eq!(
+            rewritten,
+            concat!(
+                "[**Á** ![icon](icon.png)](<New%20folder/A%20%281%29.md#today> \"title\")\r\n",
+                "[nested [label]](New%20folder/B.md?mode=1&amp;x=2#section)\r\n",
+                "[](New%20folder/B.md) [escape\\]](New%20folder/B.md)\r\n",
+                "`[code](work/B.md)` ![image](work/B.md) [web](https://example.org/work/B.md)\r\n",
+                "[via reference][ref]\r\n\r\n",
+                "[ref]: <New%20folder/B.md> 'unchanged title'\r\n",
+            )
         );
     }
 }

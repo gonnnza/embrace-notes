@@ -97,19 +97,25 @@ fn sync_shortcut(
     Ok(true)
 }
 
+enum NameAction {
+    NewNote,
+    NewFolder,
+    RenameFolder(String),
+}
+
 pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result<()> {
     let _paste = BracketedPaste::enable()?;
     let github = notebook.linked_account();
     let mut entries = notebook.list()?;
     let mut selection = ListState::default().with_selected(Some(0));
-    let mut title: Option<String> = None;
+    let mut prompt: Option<(NameAction, String)> = None;
     let mut notice = String::new();
 
     loop {
         let status = notebook.sync_status();
         terminal.draw(|frame| {
             let [list, footer] =
-                Layout::vertical([Constraint::Min(1), Constraint::Length(4)]).areas(frame.area());
+                Layout::vertical([Constraint::Min(1), Constraint::Length(5)]).areas(frame.area());
             let mut block = Block::bordered().title(format!(
                 " Embrace Notes · /{} ",
                 notebook.current().display()
@@ -119,7 +125,7 @@ pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result
             }
             if entries.is_empty() {
                 frame.render_widget(
-                    Paragraph::new("Carpeta vacía · n para crear una nota").block(block),
+                    Paragraph::new("Carpeta vacía · n nueva nota · c nueva carpeta").block(block),
                     list,
                 );
             } else {
@@ -132,19 +138,36 @@ pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result
                 .highlight_symbol("› ");
                 frame.render_stateful_widget(notes, list, &mut selection);
             }
-            let help = match &title {
-                Some(text) => format!("Nueva nota: {text}▏\nEnter crear · Esc cancelar"),
-                None => "n nueva · ↑ ↓ elegir · Enter abrir · ← subir · Esc salir\n/ buscar título · Ctrl+F buscar contenido".to_owned(),
+            let help = match &prompt {
+                Some((action, text)) => {
+                    let label = match action {
+                        NameAction::NewNote => "Nueva nota",
+                        NameAction::NewFolder => "Nueva carpeta",
+                        NameAction::RenameFolder(_) => "Renombrar carpeta",
+                    };
+                    format!("{label}: {text}▏\nEnter confirmar · Esc cancelar")
+                }
+                None => "n nueva nota · c nueva carpeta · r renombrar carpeta\n↑ ↓ elegir · Enter abrir · ← subir · Esc salir\n/ buscar título · Ctrl+F buscar contenido".to_owned(),
             };
             frame.render_widget(
                 Paragraph::new(format!("{help}\n{}\n{notice}", sync_label(&status))).wrap(Wrap { trim: false }),
                 footer,
             );
         })?;
-        let Some(Event::Key(key)) = next_event(&status)? else {
+        let Some(event) = next_event(&status)? else {
             continue;
         };
-        if title.is_none() && key.kind == KeyEventKind::Press {
+        if let Event::Paste(text) = &event
+            && let Some((_, input)) = &mut prompt
+            && !text.chars().any(char::is_control)
+        {
+            input.push_str(text);
+            notice.clear();
+        }
+        let Event::Key(key) = event else {
+            continue;
+        };
+        if prompt.is_none() && key.kind == KeyEventKind::Press {
             if sync_shortcut(terminal, &notebook, key)? {
                 notice.clear();
                 continue;
@@ -170,10 +193,10 @@ pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result
             continue;
         }
         notice.clear();
-        let name = if let Some(input) = &mut title {
+        let name = if let Some((action, input)) = &mut prompt {
             match key.code {
                 KeyCode::Esc => {
-                    title = None;
+                    prompt = None;
                     continue;
                 }
                 KeyCode::Backspace => {
@@ -186,6 +209,33 @@ pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result
                 }
                 KeyCode::Enter => {
                     let name = input.trim();
+                    let folder_result = match action {
+                        NameAction::NewNote => None,
+                        NameAction::NewFolder => Some(notebook.create_folder(name)),
+                        NameAction::RenameFolder(old) => Some(notebook.rename_folder(old, name)),
+                    };
+                    if let Some(result) = folder_result {
+                        match result {
+                            Ok(()) => {
+                                let selected = Entry::Folder(name.to_owned());
+                                prompt = None;
+                                match notebook.list() {
+                                    Ok(updated) => {
+                                        entries = updated;
+                                        selection.select(Some(
+                                            entries
+                                                .iter()
+                                                .position(|entry| entry == &selected)
+                                                .unwrap_or(0),
+                                        ));
+                                    }
+                                    Err(error) => notice = error.to_string(),
+                                }
+                            }
+                            Err(error) => notice = error.to_string(),
+                        }
+                        continue;
+                    }
                     if name.ends_with(".md") {
                         name.to_owned()
                     } else {
@@ -198,7 +248,21 @@ pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result
             match key.code {
                 KeyCode::Esc => return Ok(()),
                 KeyCode::Char('n') => {
-                    title = Some(String::new());
+                    prompt = Some((NameAction::NewNote, String::new()));
+                    continue;
+                }
+                KeyCode::Char('c') => {
+                    prompt = Some((NameAction::NewFolder, String::new()));
+                    continue;
+                }
+                KeyCode::Char('r') => {
+                    if let Some(Entry::Folder(name)) =
+                        entries.get(selection.selected().unwrap_or(0))
+                    {
+                        prompt = Some((NameAction::RenameFolder(name.clone()), String::new()));
+                    } else {
+                        notice = "Elegí una carpeta para renombrar".into();
+                    }
                     continue;
                 }
                 KeyCode::Up => {
@@ -244,9 +308,9 @@ pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result
                 _ => continue,
             }
         };
-        match notebook.note(&name, title.is_some()) {
+        match notebook.note(&name, prompt.is_some()) {
             Ok(file) => {
-                title = None;
+                prompt = None;
                 edit_note(
                     terminal,
                     &notebook,
