@@ -6,7 +6,16 @@ use tempfile::NamedTempFile;
 
 use crate::application::editing::CheckpointStore;
 
-pub struct Notebook(PathBuf);
+pub struct Notebook {
+    root: PathBuf,
+    current: PathBuf,
+}
+
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Entry {
+    Folder(String),
+    Note(String),
+}
 
 impl Notebook {
     pub fn open(root: &Path) -> io::Result<Self> {
@@ -14,29 +23,68 @@ impl Notebook {
         if !root.is_dir() {
             return Err(io::Error::other("Se esperaba una carpeta de notas"));
         }
-        Ok(Self(root))
+        Ok(Self {
+            root,
+            current: PathBuf::new(),
+        })
     }
 
-    pub fn list(&self) -> io::Result<Vec<String>> {
-        let mut names = Vec::new();
-        for entry in fs::read_dir(&self.0)? {
+    pub fn current(&self) -> &Path {
+        &self.current
+    }
+
+    pub fn enter(&mut self, folder: &str) -> io::Result<Vec<Entry>> {
+        if !valid_folder(folder) {
+            return Err(io::Error::other("Carpeta no válida"));
+        }
+        let next = self.current.join(folder);
+        let entries = self.entries_at(&next)?;
+        self.current = next;
+        Ok(entries)
+    }
+
+    pub fn up(&mut self) -> io::Result<Vec<Entry>> {
+        let parent = self.current.parent().unwrap_or(Path::new(""));
+        let entries = self.entries_at(parent)?;
+        self.current.pop();
+        Ok(entries)
+    }
+
+    pub fn list(&self) -> io::Result<Vec<Entry>> {
+        self.entries_at(&self.current)
+    }
+
+    fn entries_at(&self, relative: &Path) -> io::Result<Vec<Entry>> {
+        let path = self.root.join(relative);
+        check_directory(&path)?;
+        let mut entries = Vec::new();
+        for entry in fs::read_dir(path)? {
             let entry = entry?;
-            if entry.file_type()?.is_file()
-                && let Ok(name) = entry.file_name().into_string()
-                && valid_name(&name)
-            {
-                names.push(name);
+            let Ok(name) = entry.file_name().into_string() else {
+                continue;
+            };
+            let kind = entry.file_type()?;
+            if kind.is_dir() && valid_folder(&name) {
+                entries.push(Entry::Folder(name));
+            } else if kind.is_file() && valid_name(&name) {
+                entries.push(Entry::Note(name));
             }
         }
-        names.sort();
-        Ok(names)
+        entries.sort();
+        Ok(entries)
     }
 
     pub fn note(&self, name: &str, create: bool) -> io::Result<NoteFile> {
+        self.note_at(&self.current, name, create)
+    }
+
+    fn note_at(&self, folder: &Path, name: &str, create: bool) -> io::Result<NoteFile> {
         if !valid_name(name) {
             return Err(io::Error::other("Nombre de nota no válido"));
         }
-        let path = self.0.join(name);
+        let directory = self.root.join(folder);
+        check_directory(&directory)?;
+        let path = directory.join(name);
         let original = if create {
             match path.symlink_metadata() {
                 Err(error) if error.kind() == io::ErrorKind::NotFound => None,
@@ -58,6 +106,21 @@ impl Notebook {
             lines,
         })
     }
+}
+
+fn valid_folder(name: &str) -> bool {
+    !matches!(name, "" | "." | ".." | ".git")
+        && !name.contains(['/', '\\'])
+        && !name.chars().any(char::is_control)
+}
+
+fn check_directory(path: &Path) -> io::Result<()> {
+    if path.canonicalize()? != path || !path.is_dir() {
+        return Err(io::Error::other(
+            "La carpeta cambió o ya no está disponible",
+        ));
+    }
+    Ok(())
 }
 
 fn valid_name(name: &str) -> bool {
@@ -92,7 +155,9 @@ impl CheckpointStore for NoteFile {
             "\n"
         };
         let text = draft.join(newline);
-        let mut temp = NamedTempFile::new_in(self.path.parent().unwrap())?;
+        let directory = self.path.parent().unwrap();
+        check_directory(directory)?;
+        let mut temp = NamedTempFile::new_in(directory)?;
         temp.write_all(text.as_bytes())?;
         temp.as_file().sync_all()?;
         if let Some(original) = &self.original {

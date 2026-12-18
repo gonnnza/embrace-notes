@@ -25,6 +25,8 @@ Para crear tu primera nota, pulsá `n`, escribí `Ideas` y confirmá con `Enter`
 | --- | --- | --- |
 | Lista | `n` | Empezar una nota nueva |
 | Lista | `↑` / `↓` y `Enter` | Elegir y abrir una nota |
+| Lista | `Enter` o `→` sobre una carpeta | Entrar en la carpeta |
+| Lista | `←` o `Retroceso` | Subir un nivel sin salir de la carpeta raíz |
 | Lista | `Esc` | Salir de Embrace |
 | Nombre de la nota | `Enter` / `Esc` | Confirmar el nombre o cancelar |
 | Editor | `Ctrl+G` | Guardar la nota en disco |
@@ -32,13 +34,13 @@ Para crear tu primera nota, pulsá `n`, escribí `Ideas` y confirmá con `Enter`
 | Editor | `Esc` | Volver a la lista o mostrar el aviso de cambios sin guardar |
 | Aviso de cambios | `Esc` / `d` | Seguir editando o descartar los cambios y volver a la lista |
 
-La extensión `.md` se agrega si falta. El archivo se crea al guardar por primera vez. Si el nombre ya está ocupado, Embrace te pide que elijas otro. Si falla la escritura o detecta que el archivo cambió en disco desde que lo abriste, muestra un error y conserva el borrador en el editor.
+La lista muestra las carpetas primero, con `/` al final del nombre. La cabecera indica la ruta desde la carpeta raíz. Para abrir `trabajo/reuniones/Ideas.md`, entrá en `trabajo/`, después en `reuniones/` y elegí `Ideas.md`. Al volver desde el editor seguís en la misma carpeta.
+
+Las notas nuevas se crean en la carpeta actual al guardar por primera vez. La extensión `.md` se agrega si falta. Si el nombre ya está ocupado, Embrace te pide que elijas otro. Si falla la escritura o detecta que el archivo cambió en disco desde que lo abriste, muestra un error y conserva el borrador en el editor.
 
 ## Estado del proyecto
 
-El editor permite crear, abrir y modificar notas Markdown en UTF-8. La lista muestra los archivos `.md` de la carpeta elegida. La navegación por subcarpetas, la búsqueda y el seguimiento de enlaces están [planificados](docs/requisitos-funcionales.md).
-
-**El guardado es local.** La interfaz todavía no envía ni recibe notas de GitHub. La integración Git en desarrollo puede preparar cambios y conservar las dos versiones de un conflicto sin modificar los archivos visibles.
+Se pueden recorrer carpetas y subcarpetas y editar notas Markdown locales. La búsqueda y el seguimiento de enlaces están [planificados](docs/requisitos-funcionales.md).
 
 ## Desarrollo
 

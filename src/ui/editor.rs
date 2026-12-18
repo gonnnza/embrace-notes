@@ -1,4 +1,5 @@
 use std::io::{self, stdout};
+use std::path::Path;
 
 use crossterm::event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode};
 use crossterm::event::{KeyEvent, KeyEventKind, KeyModifiers};
@@ -6,16 +7,16 @@ use crossterm::execute;
 use embrace_notes::application::editing::{
     CheckpointStore, EditorCommand, EditorOutcome, EditorSession,
 };
-use embrace_notes::infrastructure::filesystem::Notebook;
+use embrace_notes::infrastructure::filesystem::{Entry, NoteFile, Notebook};
 use ratatui::layout::{Constraint, Layout};
 use ratatui::style::{Color, Style};
 use ratatui::widgets::{Block, List, ListState, Paragraph, Wrap};
 use ratatui::{DefaultTerminal, Frame};
-use ratatui_textarea::{TextArea, WrapMode};
+use ratatui_textarea::{CursorMove, TextArea, WrapMode};
 
-pub fn run(terminal: &mut DefaultTerminal, notebook: Notebook) -> io::Result<()> {
+pub fn run(terminal: &mut DefaultTerminal, mut notebook: Notebook) -> io::Result<()> {
     let _paste = BracketedPaste::enable()?;
-    let mut names = notebook.list()?;
+    let mut entries = notebook.list()?;
     let mut selection = ListState::default().with_selected(Some(0));
     let mut title: Option<String> = None;
     let mut notice = String::new();
@@ -24,14 +25,28 @@ pub fn run(terminal: &mut DefaultTerminal, notebook: Notebook) -> io::Result<()>
         terminal.draw(|frame| {
             let [list, footer] =
                 Layout::vertical([Constraint::Min(1), Constraint::Length(4)]).areas(frame.area());
-            let notes = List::new(names.iter().map(String::as_str))
-                .block(Block::bordered().title(" Embrace Notes · Notas locales "))
+            let block = Block::bordered().title(format!(
+                " Embrace Notes · /{} ",
+                notebook.current().display()
+            ));
+            if entries.is_empty() {
+                frame.render_widget(
+                    Paragraph::new("Carpeta vacía · n para crear una nota").block(block),
+                    list,
+                );
+            } else {
+                let notes = List::new(entries.iter().map(|entry| match entry {
+                    Entry::Folder(name) => format!("{name}/"),
+                    Entry::Note(name) => name.clone(),
+                }))
+                .block(block)
                 .highlight_style(Style::default().fg(Color::Cyan))
                 .highlight_symbol("› ");
-            frame.render_stateful_widget(notes, list, &mut selection);
+                frame.render_stateful_widget(notes, list, &mut selection);
+            }
             let help = match &title {
                 Some(text) => format!("Nueva nota: {text}▏\nEnter crear · Esc cancelar"),
-                None => "n nueva · ↑ ↓ elegir · Enter abrir · Esc salir".to_owned(),
+                None => "n nueva · ↑ ↓ elegir · Enter abrir · ← subir · Esc salir".to_owned(),
             };
             frame.render_widget(
                 Paragraph::new(format!("{help}\n{notice}")).wrap(Wrap { trim: false }),
@@ -88,8 +103,37 @@ pub fn run(terminal: &mut DefaultTerminal, notebook: Notebook) -> io::Result<()>
                     selection.select_next();
                     continue;
                 }
-                KeyCode::Enter if !names.is_empty() => {
-                    names[selection.selected().unwrap_or(0).min(names.len() - 1)].clone()
+                KeyCode::Left | KeyCode::Backspace => {
+                    let Some(folder) = notebook.current().file_name() else {
+                        continue;
+                    };
+                    let previous = Entry::Folder(folder.to_string_lossy().into_owned());
+                    match notebook.up() {
+                        Ok(parent) => {
+                            entries = parent;
+                            selection.select(Some(
+                                entries.iter().position(|e| e == &previous).unwrap_or(0),
+                            ));
+                        }
+                        Err(error) => notice = error.to_string(),
+                    }
+                    continue;
+                }
+                KeyCode::Enter | KeyCode::Right => {
+                    match entries.get(selection.selected().unwrap_or(0)) {
+                        Some(Entry::Folder(folder)) => {
+                            match notebook.enter(folder) {
+                                Ok(children) => {
+                                    entries = children;
+                                    selection.select(Some(0));
+                                }
+                                Err(error) => notice = error.to_string(),
+                            }
+                            continue;
+                        }
+                        Some(Entry::Note(name)) if key.code == KeyCode::Enter => name.clone(),
+                        _ => continue,
+                    }
                 }
                 _ => continue,
             }
@@ -97,20 +141,37 @@ pub fn run(terminal: &mut DefaultTerminal, notebook: Notebook) -> io::Result<()>
         match notebook.note(&name, title.is_some()) {
             Ok(file) => {
                 title = None;
-                let mut editor = NoteEditor::new(EditorSession::new(file));
-                editor
-                    .editor
-                    .set_block(Block::bordered().title(format!(" {name} ")));
-                loop {
-                    terminal.draw(|frame| editor.render(frame))?;
-                    if editor.handle(event::read()?) {
-                        break;
+                edit_note(terminal, file, &notebook.current().join(&name), 0)?;
+                match notebook.list() {
+                    Ok(updated) => {
+                        entries = updated;
+                        let previous = Entry::Note(name);
+                        selection.select(Some(
+                            entries.iter().position(|e| e == &previous).unwrap_or(0),
+                        ));
                     }
+                    Err(error) => notice = error.to_string(),
                 }
-                names = notebook.list()?;
-                selection.select(Some(names.iter().position(|n| n == &name).unwrap_or(0)));
             }
             Err(error) => notice = error.to_string(),
+        }
+    }
+}
+
+pub(super) fn edit_note(
+    terminal: &mut DefaultTerminal,
+    file: NoteFile,
+    path: &Path,
+    line: usize,
+) -> io::Result<()> {
+    let mut editor = NoteEditor::open(file, path);
+    editor
+        .editor
+        .move_cursor(CursorMove::Jump(line.min(u16::MAX as usize) as u16, 0));
+    loop {
+        terminal.draw(|frame| editor.render(frame))?;
+        if editor.handle(event::read()?) {
+            return Ok(());
         }
     }
 }
@@ -134,6 +195,16 @@ struct NoteEditor<S> {
     editor: TextArea<'static>,
     session: EditorSession<S>,
     notice: String,
+}
+
+impl NoteEditor<NoteFile> {
+    fn open(file: NoteFile, path: &Path) -> Self {
+        let mut editor = Self::new(EditorSession::new(file));
+        editor
+            .editor
+            .set_block(Block::bordered().title(format!(" {} ", path.display())));
+        editor
+    }
 }
 
 impl<S: CheckpointStore> NoteEditor<S> {
@@ -254,6 +325,35 @@ mod tests {
     }
 
     #[test]
+    fn failed_save_preserves_the_draft_and_allows_retry_without_retyping() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("Ideas.md");
+        std::fs::write(&path, "Original").unwrap();
+        let notebook = Notebook::open(folder.path()).unwrap();
+        let file = notebook.note("Ideas.md", false).unwrap();
+        let mut editor = NoteEditor::open(file, Path::new("Ideas.md"));
+        editor.handle(Event::Paste("Updated ".into()));
+        let permissions = path.metadata().unwrap().permissions();
+        let mut readonly = permissions.clone();
+        readonly.set_readonly(true);
+        std::fs::set_permissions(&path, readonly).unwrap();
+
+        editor.handle(key(KeyCode::Char('g'), KeyModifiers::CONTROL));
+        assert!(editor.notice.contains("No se pudo guardar"));
+        assert!(editor.is_dirty());
+        assert_eq!(editor.editor.lines(), ["Updated Original"]);
+        assert_eq!(editor.session.checkpoint(), ["Original"]);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "Original");
+
+        std::fs::set_permissions(&path, permissions).unwrap();
+        editor.handle(key(KeyCode::Char('s'), KeyModifiers::CONTROL));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "Original");
+        editor.handle(key(KeyCode::Char('g'), KeyModifiers::CONTROL));
+        assert!(!editor.is_dirty());
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "Updated Original");
+    }
+
+    #[test]
     fn create_save_reopen_and_edit_markdown() {
         let folder = tempfile::tempdir().unwrap();
         let notebook = Notebook::open(folder.path()).unwrap();
@@ -264,7 +364,7 @@ mod tests {
         editor.handle(key(KeyCode::Char('s'), KeyModifiers::CONTROL));
         assert!(!path.exists());
         editor.handle(key(KeyCode::Char('g'), KeyModifiers::CONTROL));
-        assert_eq!(notebook.list().unwrap(), ["Ideas.md"]);
+        assert_eq!(notebook.list().unwrap(), [Entry::Note("Ideas.md".into())]);
         let mut reopened = NoteEditor::new(EditorSession::new(
             notebook.note("Ideas.md", false).unwrap(),
         ));
