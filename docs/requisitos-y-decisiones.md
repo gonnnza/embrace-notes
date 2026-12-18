@@ -11,6 +11,7 @@ La [arquitectura propuesta](arquitectura.md) describe cómo se implementarían e
 - **Uso:** personal y diario. No se requiere colaboración para la primera versión.
 - **Interfaz:** CLI en Rust con un navegador interactivo de notas inspirado en Obsidian y Notion. La inspiración se refiere a la navegación descrita abajo; no implica paridad con esas aplicaciones.
 - **Repositorio central:** GitHub. La aplicación debe permitir trabajar sin conexión y enviar los cambios guardados al repositorio.
+- **Estructura del código:** un solo proyecto Cargo, organizado por capas en `src/` y por funcionalidad dentro de cada capa. El [árbol de referencia](arquitectura.md#21-estructura-de-carpetas-confirmada) no obliga a crear módulos vacíos.
 
 ## Navegación: alcance de la primera versión
 

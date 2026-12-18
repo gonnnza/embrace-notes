@@ -1,6 +1,6 @@
 # Arquitectura propuesta de Embrace
 
-**Estado:** propuesta para revisar antes de implementar.
+**Estado:** estructura de carpetas confirmada; las demás propuestas siguen sujetas a revisión antes de implementar.
 
 **Alcance:** [requisitos funcionales](requisitos-funcionales.md) y [decisiones del proyecto](requisitos-y-decisiones.md).
 
@@ -30,7 +30,40 @@ Interfaz de terminal: navegador, editor, búsqueda y estado
 | Almacenamiento e índice | Leer y escribir notas en disco, gestionar carpetas y papelera y mantener un índice local de títulos, contenido y enlaces. El índice es reconstruible y no es una fuente de verdad. |
 | Adaptador Git | Registrar versiones locales, consultar el historial, recibir y enviar cambios, detectar conflictos y clasificar errores de sincronización. |
 
-Para la primera versión alcanza un solo proyecto Cargo organizado en módulos. `ratatui` y `crossterm` son candidatos para la interfaz; usar el ejecutable `git` es una propuesta de integración, no una decisión cerrada.
+### 2.1. Estructura de carpetas confirmada
+
+La primera versión usa un solo proyecto Cargo. El primer nivel de `src/` separa las capas; dentro de cada capa se agrupa el código por funcionalidad. Este árbol es orientativo: solo se crean los módulos que un flujo necesita.
+
+```text
+src/
+├── main.rs
+├── ui/
+│   ├── editor.rs
+│   ├── browser.rs
+│   ├── search.rs
+│   └── sync_status.rs
+├── application/
+│   ├── editing.rs
+│   ├── search.rs
+│   ├── organization.rs
+│   └── sync.rs
+├── domain/
+│   ├── notes.rs
+│   ├── drafts.rs
+│   └── links.rs
+└── infrastructure/
+    ├── filesystem.rs
+    ├── index.rs
+    └── git.rs
+tests/
+docs/
+```
+
+`main.rs` conecta las capas. La interfaz traduce acciones, la aplicación coordina los casos de uso, el dominio define las reglas sin depender de la terminal ni de Git, y la infraestructura implementa los accesos al sistema de archivos, el índice y Git.
+
+Por ejemplo, para `RF-06` y `RF-08`, la interfaz detecta `Ctrl+G`, la aplicación coordina el guardado y la infraestructura escribe en disco. Solo después de una escritura local exitosa se solicita el envío; ni la terminal ni Git guardan el borrador por su cuenta.
+
+`ratatui` y `crossterm` son candidatos para la interfaz; usar el ejecutable `git` es una propuesta de integración, no una decisión cerrada.
 
 ## 3. Modelo de datos y enlaces
 
