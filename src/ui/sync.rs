@@ -132,6 +132,12 @@ impl Workspace {
         if let Some(login) = &self.account {
             ui.strong(login);
         }
+        if github::browser_available(&self.root)
+            && ui.button("Volver a iniciar sesión con GitHub").clicked()
+        {
+            self.dialog = Some(Dialog::Reauth(Setup::Start));
+            return Ok(true);
+        }
         if ui.button("Recibir cambios   F4").clicked() {
             self.receive()?;
             return Ok(true);
@@ -153,8 +159,15 @@ impl Setup {
         let enter = ui.input(|i| i.key_pressed(Key::Enter));
         match self {
             Setup::Start => {
-                ui.label("Usaremos tu sesión de GitHub o abriremos el navegador para iniciar sesión. Embrace creará o usará tu repositorio privado EmbraceNotes.");
-                if primary(ui, "Identificar cuenta") || enter {
+                if github::browser_available(root) {
+                    ui.label("Autorizá Embrace en el navegador. Crearemos o reutilizaremos tu repositorio privado EmbraceNotes automáticamente.");
+                    if let Some(url) = github::install_url() {
+                        ui.hyperlink_to("Instalar o revisar el acceso de Embrace en GitHub", url);
+                    }
+                } else {
+                    ui.label("Usaremos tu sesión de GitHub o abriremos el navegador para iniciar sesión. Embrace creará o usará tu repositorio privado EmbraceNotes.");
+                }
+                if primary(ui, "Iniciar sesión con GitHub") || enter {
                     let root = root.to_owned();
                     let (tx, updates) = mpsc::channel();
                     let result = background(move || {
@@ -177,12 +190,22 @@ impl Setup {
             } => {
                 const DEVICE_URL: &str = "https://github.com/login/device";
                 for update in updates.try_iter() {
-                    if matches!(update, github::Progress::DeviceCode(_)) {
-                        ui.ctx().open_url(egui::OpenUrl::new_tab(DEVICE_URL));
+                    match &update {
+                        github::Progress::Browser(url) => {
+                            ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                        }
+                        github::Progress::DeviceCode(_) => {
+                            ui.ctx().open_url(egui::OpenUrl::new_tab(DEVICE_URL));
+                        }
+                        github::Progress::Repository(_) => {}
                     }
                     *progress = Some(update);
                 }
                 match progress {
+                    Some(github::Progress::Browser(url)) => {
+                        ui.label("Autorizá Embrace en el navegador y volvé a esta ventana.");
+                        ui.hyperlink_to("Abrir GitHub de nuevo", url.as_str());
+                    }
                     Some(github::Progress::DeviceCode(code)) => {
                         ui.label("Ingresá este código en GitHub y autorizá la conexión:");
                         ui.horizontal(|ui| {

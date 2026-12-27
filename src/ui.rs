@@ -312,7 +312,7 @@ mod tests {
     }
 
     #[test]
-    fn setup_requires_link_and_opens_github_only_once_per_device_code() {
+    fn setup_requires_link_and_opens_each_github_authorization_once() {
         let root = tempfile::tempdir().unwrap();
         let ctx = Context::default();
         let mut app = App::new(&ctx, root.path().to_owned()).unwrap();
@@ -333,11 +333,19 @@ mod tests {
             updates,
             progress: None,
         };
-        tx.send(github::Progress::DeviceCode("ABCD-1234".into()))
-            .unwrap();
-        for expected in [1, 0] {
-            let output = ctx.run(RawInput::default(), |ctx| app.frame(ctx));
-            assert_eq!(output.platform_output.commands.iter().filter(|cmd|matches!(cmd,egui::OutputCommand::OpenUrl(url) if url.url=="https://github.com/login/device")).count(),expected);
+        let browser = "https://github.com/login/oauth/authorize?client_id=example";
+        for (progress, expected_url) in [
+            (github::Progress::Browser(browser.into()), browser),
+            (
+                github::Progress::DeviceCode("ABCD-1234".into()),
+                "https://github.com/login/device",
+            ),
+        ] {
+            tx.send(progress).unwrap();
+            for expected in [1, 0] {
+                let output = ctx.run(RawInput::default(), |ctx| app.frame(ctx));
+                assert_eq!(output.platform_output.commands.iter().filter(|cmd| matches!(cmd, egui::OutputCommand::OpenUrl(url) if url.url == expected_url)).count(), expected);
+            }
         }
         assert!(!root.path().join(".git").exists());
     }

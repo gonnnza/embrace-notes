@@ -9,11 +9,15 @@ use git2::{
 };
 use ssh2::{CheckResult, ExtendedData, KnownHostFileKind, Session};
 
+mod browser;
 mod web;
+pub use browser::{enabled as browser_enabled, install_url};
 pub use web::{Progress, connect};
 
 const HOST: &str = "github.com";
 const ACCOUNT_KEY: &str = "embrace.account";
+const AUTH_KEY: &str = "embrace.auth";
+const BROWSER_AUTH: &str = "github-app";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Setup {
@@ -83,6 +87,11 @@ pub fn configured_path(root: &Path) -> Option<String> {
 
 pub fn linked_account(root: &Path) -> Option<String> {
     let path = configured_path(root)?;
+    let account = saved_account(root)?;
+    Some(format!("@{account} · {path}"))
+}
+
+fn saved_account(root: &Path) -> Option<String> {
     let repo = Repository::open(root).ok()?;
     let config = repo
         .config()
@@ -90,7 +99,18 @@ pub fn linked_account(root: &Path) -> Option<String> {
         .open_level(git2::ConfigLevel::Local)
         .ok()?;
     let account = config.get_string(ACCOUNT_KEY).ok()?;
-    valid_login(&account).then(|| format!("@{account} · {path}"))
+    valid_login(&account).then_some(account)
+}
+
+pub fn browser_available(root: &Path) -> bool {
+    browser_enabled()
+        && open_for_sync(root).ok().is_none_or(|repo| {
+            repo.find_remote("embrace").ok().is_none_or(|remote| {
+                remote
+                    .url()
+                    .is_ok_and(|url| url.starts_with("https://github.com/"))
+            })
+        })
 }
 
 pub fn setup_state(root: &Path) -> Setup {
@@ -135,7 +155,26 @@ pub fn setup_state(root: &Path) -> Setup {
     Setup::Configured
 }
 
-pub(super) fn callbacks() -> RemoteCallbacks<'static> {
+pub(super) fn sync_callbacks(repo: &Repository, url: &str) -> RemoteCallbacks<'static> {
+    let config = repo
+        .config()
+        .and_then(|config| config.open_level(git2::ConfigLevel::Local));
+    let identity = if let Ok(config) = config
+        && config
+            .get_string(AUTH_KEY)
+            .is_ok_and(|value| value == BROWSER_AUTH)
+    {
+        Some(config.get_string(ACCOUNT_KEY).unwrap_or_default())
+    } else {
+        None
+    };
+    callbacks(Some(url.to_owned()), identity)
+}
+
+fn callbacks(
+    expected: Option<String>,
+    browser_account: Option<String>,
+) -> RemoteCallbacks<'static> {
     let mut callbacks = RemoteCallbacks::new();
     let mut attempted = false;
     callbacks.credentials(move |url, username, allowed| {
@@ -151,10 +190,15 @@ pub(super) fn callbacks() -> RemoteCallbacks<'static> {
         }
         attempted = true;
         if allowed.contains(CredentialType::USER_PASS_PLAINTEXT)
+            && expected.as_deref() == Some(url.trim_end_matches('/'))
             && url.starts_with("https://github.com/")
-            && github_path(url.trim_end_matches('/')).is_some()
+            && let Some(path) = github_path(url.trim_end_matches('/'))
         {
-            let token = web::token().ok_or_else(denied)?;
+            let token = match &browser_account {
+                Some(account) => browser::access_token(account, path),
+                None => web::token(),
+            }
+            .ok_or_else(denied)?;
             return Cred::userpass_plaintext("x-access-token", token.trim());
         }
         if !allowed.contains(CredentialType::SSH_KEY) {
@@ -239,6 +283,7 @@ pub fn authenticate() -> Result<String, &'static str> {
 pub struct Link {
     account: String,
     url: String,
+    browser: bool,
 }
 
 impl Link {
@@ -259,6 +304,7 @@ impl Link {
         Ok(Self {
             account: account.to_owned(),
             url: format!("git@github.com:{owner}/{name}.git"),
+            browser: false,
         })
     }
 
@@ -267,7 +313,7 @@ impl Link {
         let error = "No se pudo comprobar el acceso de escritura. Revisá la conexión y los permisos de GitHub.";
         let mut remote = Remote::create_detached(self.url.as_str()).map_err(|_| error)?;
         let connection = remote
-            .connect_auth(Direction::Push, Some(callbacks()), None)
+            .connect_auth(Direction::Push, Some(callbacks(None, None)), None)
             .map_err(|_| error)?;
         let heads = connection.list().map_err(|_| error)?;
         let main = heads
@@ -288,16 +334,18 @@ impl Link {
         let error = "No se pudo guardar la vinculación. Revisá los permisos de la carpeta.";
         let state = setup_state(root);
         if state == Setup::Configured
-            && linked_account(root).is_none()
+            && (saved_account(root).is_none()
+                || (self.browser
+                    && saved_account(root).is_some_and(|a| a.eq_ignore_ascii_case(&self.account))))
             && configured_path(root)
                 .as_deref()
                 .is_some_and(|path| Some(path) == github_path(&self.url))
         {
-            return Repository::open(root)
+            let mut config = Repository::open(root)
                 .and_then(|repo| repo.config())
                 .and_then(|config| config.open_level(git2::ConfigLevel::Local))
-                .and_then(|mut config| config.set_str(ACCOUNT_KEY, &self.account))
-                .map_err(|_| error);
+                .map_err(|_| error)?;
+            return self.save_account(&mut config, error);
         }
         if state != Setup::FirstUse {
             return Err("Ya hay una configuración de Embrace. Revisala antes de cambiarla.");
@@ -337,9 +385,7 @@ impl Link {
             .config()
             .and_then(|config| config.open_level(git2::ConfigLevel::Local))
             .map_err(|_| error)?;
-        config
-            .set_str(ACCOUNT_KEY, &self.account)
-            .map_err(|_| error)?;
+        self.save_account(&mut config, error)?;
         if let Some(tip) = main {
             repo.reference(
                 "refs/remotes/embrace/main",
@@ -352,11 +398,62 @@ impl Link {
         repo.remote("embrace", &self.url).map_err(|_| error)?;
         Ok(())
     }
+
+    fn save_account(
+        &self,
+        config: &mut git2::Config,
+        error: &'static str,
+    ) -> Result<(), &'static str> {
+        if self.browser {
+            config.set_str(AUTH_KEY, BROWSER_AUTH).map_err(|_| error)?;
+        }
+        config
+            .set_str(ACCOUNT_KEY, &self.account)
+            .map_err(|_| error)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reauthorization_keeps_the_destination_and_account() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path();
+        let url = "https://github.com/test/EmbraceNotes.git";
+        let legacy = Link {
+            account: "test".into(),
+            url: url.into(),
+            browser: false,
+        };
+        legacy.save(path, None).unwrap();
+        let wrong_account = Link {
+            account: "other".into(),
+            browser: true,
+            ..legacy.clone()
+        };
+        assert!(wrong_account.save(path, None).is_err());
+        let wrong_remote = Link {
+            url: "https://github.com/test/Other.git".into(),
+            browser: true,
+            ..legacy.clone()
+        };
+        assert!(wrong_remote.save(path, None).is_err());
+        let browser = Link {
+            browser: true,
+            ..legacy
+        };
+        browser.save(path, None).unwrap();
+        assert_eq!(
+            linked_account(path).as_deref(),
+            Some("@test · test/EmbraceNotes")
+        );
+        assert_eq!(setup_state(path), Setup::Configured);
+        let config = Repository::open(path).unwrap().config().unwrap();
+        assert_eq!(config.get_string("remote.embrace.url").unwrap(), url);
+        assert_eq!(config.get_string(AUTH_KEY).unwrap(), BROWSER_AUTH);
+    }
 
     #[test]
     fn browser_link_survives_a_global_https_to_ssh_rewrite() {

@@ -6,7 +6,7 @@ Embrace Notes es un editor gráfico de notas Markdown para escritorio, escrito e
 
 ## Primeros pasos
 
-La plataforma inicial es **Linux x86_64 con X11 o Wayland y OpenGL**. Para compilar necesitás [Rust estable y Cargo](https://www.rust-lang.org/tools/install), un compilador de C y `make`. La primera compilación puede necesitar conexión para descargar dependencias.
+La plataforma inicial es **Linux x86_64 con X11 o Wayland y OpenGL**. Para compilar necesitás [Rust estable y Cargo](https://www.rust-lang.org/tools/install), un compilador de C, `make` y CMake. La primera compilación puede necesitar conexión para descargar dependencias.
 
 Desde la raíz del proyecto, iniciá el editor:
 
@@ -18,11 +18,12 @@ Sin argumentos, Embrace abre `~/Documentos/EmbraceNotes` y crea la carpeta si no
 
 ### Primera vinculación con GitHub
 
-La primera vinculación de cada carpeta es obligatoria. Para la conexión automática necesitás internet y [GitHub CLI](https://cli.github.com/) (`gh`) instalado y disponible en el `PATH` de la aplicación.
+La primera vinculación de cada carpeta requiere internet.
 
-1. Pulsá **Identificar cuenta**. Si GitHub CLI ya tiene una sesión activa en `github.com`, Embrace usa esa cuenta.
-2. Si necesitás iniciar sesión, Embrace abre GitHub en el navegador. Copiá el código temporal que aparece en la ventana, ingresalo en GitHub y autorizá GitHub CLI.
-3. Embrace crea automáticamente el repositorio privado `EmbraceNotes` en tu cuenta o reutiliza el existente si es privado, compatible y tenés acceso de escritura. Cuando termina la verificación se abre el editor.
+1. Pulsá **Iniciar sesión con GitHub** y autorizá Embrace en el navegador. En una compilación configurada con la [GitHub App de Embrace](docs/inicio-de-sesion-github.md), no se requiere `gh` ni copiar códigos.
+2. Embrace crea automáticamente el repositorio privado `EmbraceNotes` en tu cuenta o reutiliza el existente si es privado, compatible y tenés acceso de escritura. Cuando termina la verificación se abre el editor.
+
+Si GitHub todavía no permite que la app acceda a tu cuenta o al repositorio existente, usá **Instalar o revisar el acceso de Embrace en GitHub** y volvé a intentar. Si compilás sin configurar la GitHub App, se conserva la alternativa con [GitHub CLI](https://cli.github.com/) (`gh`), que puede pedir un código temporal.
 
 Embrace guarda el nombre de usuario y el remoto `embrace` en la configuración Git local de esa carpeta. Al volver a abrirla muestra la vinculación sin pedir acceso a la red. No solicita contraseñas ni tokens. Vincular no envía las notas existentes.
 

@@ -65,7 +65,7 @@ La base actual de Cargo separa la interfaz (`ui/editor.rs`), la sesión de edici
 
 Por ejemplo, para `RF-06` y `RF-08`, la interfaz detecta `Ctrl+G`, la aplicación coordina el guardado y la infraestructura escribe en disco. Solo después de una escritura local exitosa se solicita el envío; ni la terminal ni Git guardan el borrador por su cuenta.
 
-La interfaz usa `eframe` y `egui` en Rust. La vinculación automática usa GitHub CLI en segundo plano. `git2` con `libgit2` incluida sincroniza por HTTPS o SSH; ver [integración y recuperación](integracion-git-y-recuperacion.md).
+La interfaz usa `eframe` y `egui` en Rust. La vinculación en segundo plano usa la [GitHub App de Embrace](inicio-de-sesion-github.md) cuando está configurada, con GitHub CLI como alternativa en compilaciones no configuradas. `git2` con `libgit2` incluida sincroniza por HTTPS o SSH; ver [integración y recuperación](integracion-git-y-recuperacion.md).
 
 ## 3. Modelo de datos y enlaces
 

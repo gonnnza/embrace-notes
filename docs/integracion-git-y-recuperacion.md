@@ -6,7 +6,7 @@
 
 Usar **una biblioteca Git embebida** sobre una copia local dedicada al repositorio de notas para que el binario no necesite el ejecutable `git`. La preparación local usa `git2` con `libgit2` incluida. Se recomienda un repositorio privado en GitHub.
 
-**Autenticación inicial:** GitHub CLI (`gh`) gestiona la sesión. Si hace falta autorizarla, la ventana muestra el código temporal y abre `https://github.com/login/device`. La API de GitHub permite comprobar o crear `EmbraceNotes` privado. El adaptador Git obtiene de `gh` la credencial HTTPS en memoria para `github.com`, sin escribirla en la URL ni en la configuración de notas. Los remotos SSH existentes conservan el agente del sistema. Tras vincular la carpeta, el editor y el guardado local siguen funcionando sin red.
+**Autenticación inicial:** la [GitHub App](inicio-de-sesion-github.md) usa el navegador y guarda la sesión en el llavero del sistema. Si la app no está configurada se conserva `gh`, incluida la autorización por código temporal cuando hace falta. La API de GitHub permite comprobar o crear `EmbraceNotes` privado. El adaptador Git usa la credencial HTTPS en memoria para el remoto correspondiente, sin escribirla en la URL ni en la configuración de notas. Los remotos SSH existentes conservan el agente del sistema. Tras vincular la carpeta, el editor y el guardado local siguen funcionando sin red.
 
 | Alternativa | Evaluación |
 | --- | --- |

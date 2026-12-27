@@ -13,6 +13,7 @@ const REPO_ERROR: &str =
     "No se pudo verificar el repositorio privado. Revisá la conexión y los permisos de tu cuenta.";
 
 pub enum Progress {
+    Browser(String),
     DeviceCode(String),
     Repository(String),
 }
@@ -213,6 +214,7 @@ fn web_link(
     let link = Link {
         account,
         url: format!("https://github.com/{path}.git"),
+        browser: false,
     };
     Ok((link, tip))
 }
@@ -232,6 +234,9 @@ pub fn connect(
         let link = Link::new(&super::authenticate()?, path)?;
         let tip = link.verify()?;
         return Ok((link, tip));
+    }
+    if super::browser_enabled() {
+        return super::browser::connect(root, &progress);
     }
     web_link(&gh, existing, progress)
 }

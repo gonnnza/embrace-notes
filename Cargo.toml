@@ -5,12 +5,19 @@ edition = "2024"
 license = "GPL-3.0-only"
 
 [dependencies]
+base64 = "0.22"
 eframe = { version = "0.33", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
 egui-phosphor = "0.11"
 egui_commonmark = { version = "0.22", default-features = false, features = ["pulldown_cmark"] }
 git2 = { version = "0.21", features = ["vendored-libgit2", "ssh", "https"] }
+getrandom = "0.4"
 percent-encoding = "2"
 pulldown-cmark = { version = "0.13", default-features = false }
 rustix = { version = "1", features = ["fs"] }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "rustls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
 ssh2 = "0.9"
 tempfile = "3"
+url = "2"

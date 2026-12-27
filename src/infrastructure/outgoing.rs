@@ -335,7 +335,7 @@ fn fetch_tip(repo: &Repository) -> Result<Option<Oid>, git2::Error> {
     let mut remote = repo.remote_anonymous(url)?;
     let mut options = FetchOptions::new();
     options
-        .remote_callbacks(super::github::callbacks())
+        .remote_callbacks(super::github::sync_callbacks(repo, url))
         .download_tags(git2::AutotagOption::None)
         .update_fetchhead(false);
     remote.fetch(
@@ -442,7 +442,7 @@ fn push(repo: &Repository) -> Result<(), git2::Error> {
     }
     let mut rejected = false;
     {
-        let mut callbacks = super::github::callbacks();
+        let mut callbacks = super::github::sync_callbacks(repo, url);
         callbacks.push_update_reference(|name, status| {
             rejected |= name != DESTINATION || status.is_some();
             Ok(())

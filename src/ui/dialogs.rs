@@ -27,6 +27,7 @@ pub(super) enum Dialog {
         focus: bool,
     },
     Sync,
+    Reauth(sync::Setup),
     Recover,
     Resolve(sync::Resolution),
 }
@@ -296,6 +297,14 @@ impl Workspace {
                 }
             }
             Dialog::Sync => return self.sync_panel(ui, false),
+            Dialog::Reauth(setup) => {
+                ui.heading("Volver a iniciar sesión");
+                if setup.show(ui, &self.root)? {
+                    self.account = self.book.linked_account();
+                    self.book.retry_sync();
+                    return Ok(true);
+                }
+            }
             Dialog::Recover => return self.sync_panel(ui, true),
             Dialog::Resolve(resolution) => return self.compare(ui, resolution),
         }
