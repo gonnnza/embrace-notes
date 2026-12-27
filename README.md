@@ -1,8 +1,34 @@
-# Embrace Notes
+<div align="center">
+
+<h1>Embrace Notes</h1>
+
+<p><strong>Notas Markdown locales, con historial y sincronización con GitHub.</strong></p>
+
+<p>
+  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-2024-000000?logo=rust&logoColor=white&style=flat-square" alt="Rust 2024" /></a>
+  <a href="#primeros-pasos"><img src="https://img.shields.io/badge/Linux-x86__64-2b2b2b?logo=linux&logoColor=white&style=flat-square" alt="Linux x86_64" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-GPL--3.0--only-2ea44f?style=flat-square" alt="Licencia GPL-3.0-only" /></a>
+  <a href="#estado-del-proyecto"><img src="https://img.shields.io/badge/estado-en%20desarrollo-1f6feb?style=flat-square" alt="Estado: en desarrollo" /></a>
+</p>
+
+<p>
+  <a href="#primeros-pasos">Primeros pasos</a> ·
+  <a href="#editor-local">Editor local</a> ·
+  <a href="#búsqueda-local">Búsqueda</a> ·
+  <a href="#envío-a-github">Envío a GitHub</a> ·
+  <a href="#desarrollo">Desarrollo</a> ·
+  <a href="#documentación">Documentación</a>
+</p>
+
+</div>
+
+![Embrace Notes con una nota abierta en el editor y la barra lateral de páginas](assets/readme/screenshot.png)
 
 Embrace Notes es un editor gráfico de notas Markdown para escritorio, escrito en Rust. Vinculá tu carpeta con GitHub al empezar y después trabajá sobre archivos `.md` locales, incluso sin conexión.
 
 **Solo `Ctrl+G` guarda el texto del editor.** Podés escribir, pegar texto y deshacer cambios sin modificar el archivo original hasta que decidas guardar.
+
+---
 
 ## Primeros pasos
 
@@ -32,6 +58,8 @@ Embrace guarda el nombre de usuario y el remoto `embrace` en la configuración G
 Elegí **Nueva nota**, escribí `Ideas` y confirmá con `Enter`. Escribí unas líneas y pulsá `Ctrl+G`. Con la configuración predeterminada, el archivo queda en `~/Documentos/EmbraceNotes/Ideas.md`. Volvé a Inicio con `Esc` y hacé clic en la nota para abrirla de nuevo.
 
 La barra de formato inserta títulos, negrita, cursiva, listas, tareas, citas, código y enlaces Markdown. Si escribís `# Título` o `## Subtítulo`, al mover el cursor a otra línea se ve como encabezado, sin guardar. **Vista previa** muestra el borrador completo con formato. Usá **Editar** para volver al editor.
+
+![Vista previa de una nota con tabla, lista numerada y cita](assets/readme/preview.png)
 
 | Pantalla | Tecla | Acción |
 | --- | --- | --- |
@@ -69,6 +97,8 @@ Pulsá `Ctrl+K` para buscar por parte del título (nombre sin `.md`) o `Ctrl+F` 
 
 Hacé clic en una coincidencia para abrirla. Los resultados muestran la ruta relativa y, para contenido, la línea y un fragmento.
 
+![Búsqueda en el contenido de las notas guardadas con resultados y fragmentos](assets/readme/search.png)
+
 ## Enlaces entre notas
 
 En el editor, pulsá `Ctrl+L`, escribí parte del título y hacé clic en la ruta de destino. `Esc` cancela la selección. El enlace se inserta en el borrador y solo se guarda con `Ctrl+G`.
@@ -89,15 +119,13 @@ La eliminación borra el archivo local sin papelera ni opción de deshacer. No b
 
 Una vez compilado, ejecutá `./target/debug/embrace-notes` desde la raíz del proyecto. No necesitás iniciar sesión ni activar un modo especial. Podés navegar, crear, abrir, editar, buscar y guardar notas aunque el remoto no esté disponible. Al volver a abrir Embrace, las notas guardadas con `Ctrl+G` siguen en la carpeta local.
 
-## Estado del proyecto
-
-El editor permite recorrer carpetas y subcarpetas y crear, buscar, enlazar y modificar notas Markdown en UTF-8. El navegador y la búsqueda omiten `.git` y los enlaces simbólicos.
-
 ## Envío a GitHub
 
 Con un repositorio de notas configurado, `Ctrl+G` guarda primero en disco y después intenta enviar los cambios pendientes en segundo plano. El editor sigue disponible mientras se realiza el envío. La carpeta de notas debe ser la raíz de un repositorio Git con un remoto llamado **`embrace`**. Un remoto `origin` por sí solo no activa el envío.
 
 El [asistente inicial](#primera-vinculación-con-github) prepara la carpeta con `git2`. Si el repositorio ya tiene contenido en `main`, usá una carpeta vacía para recibir las notas o una copia local actualizada de esa rama. El asistente no fusiona historiales ni reemplaza archivos.
+
+![Diálogo de GitHub con el estado de sincronización y los atajos F4 y F5](assets/readme/github.png)
 
 | Estado de los guardados | Significado |
 | --- | --- |
@@ -117,6 +145,10 @@ Solo se registran las notas guardadas desde Embrace con el remoto configurado. E
 Embrace consulta `main` al iniciar y cada minuto mientras usás la lista o el editor. `F4` adelanta la consulta. Si un cambio remoto afecta tu borrador, la aplicación avisa y pospone la integración sin guardarlo. Ante cambios externos en disco, revisá los archivos antes de repetir la recepción. Si se interrumpe una integración, `F4` desde la lista permite confirmar la recuperación; se detiene si encuentra cambios inesperados.
 
 Para resolver un conflicto, pulsá `F6`. Compará las versiones lado a lado. Elegí **Local**, **Remota** o **Combinar y editar**. Si hay varias notas, pasá a la siguiente sin escribir en disco. En la última, `Ctrl+G` guarda el conjunto de resoluciones e intenta enviarlo. `Esc` cancela el proceso.
+
+## Estado del proyecto
+
+El editor permite recorrer carpetas y subcarpetas y crear, buscar, enlazar y modificar notas Markdown en UTF-8. El navegador y la búsqueda omiten `.git` y los enlaces simbólicos.
 
 ## Desarrollo
 
@@ -151,12 +183,15 @@ La prueba usa notas ficticias y un remoto Git temporal inaccesible. Verifica que
 ## Documentación
 
 - [Requisitos funcionales y criterios de aceptación](docs/requisitos-funcionales.md)
-- [Decisiones confirmadas y preguntas abiertas](docs/requisitos-y-decisiones.md)
+- [Requisitos y decisiones de Embrace](docs/requisitos-y-decisiones.md)
 - [Arquitectura](docs/arquitectura.md)
 - [Interfaz gráfica y editor](docs/terminal-y-editor.md)
+- [Inicio de sesión con GitHub](docs/inicio-de-sesion-github.md)
 - [Formato de notas y enlaces](docs/formato-de-notas-y-enlaces.md)
+- [Tipos y organización de notas](docs/tipos-y-organizacion-de-notas.md) y [vista de grafo](docs/vista-de-grafo.md)
 - [Integración Git y recuperación ante interrupciones](docs/integracion-git-y-recuperacion.md)
 - [Recepción de cambios](docs/recepcion-de-cambios.md) y [reintentos de envío](docs/reintento-automatico.md)
+- [Verificación de flujos locales](docs/verificacion-de-flujos-locales.md)
 - [Tareas en GitHub](https://github.com/gonnnza/embrace-notes/issues)
 
 ## Licencia
