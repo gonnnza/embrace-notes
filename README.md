@@ -7,6 +7,7 @@
 <p>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-2024-000000?logo=rust&logoColor=white&style=flat-square" alt="Rust 2024" /></a>
   <a href="#primeros-pasos"><img src="https://img.shields.io/badge/Linux-x86__64-2b2b2b?logo=linux&logoColor=white&style=flat-square" alt="Linux x86_64" /></a>
+  <a href="#primeros-pasos"><img src="https://img.shields.io/badge/Windows-x86__64-0078D4?logo=windows&logoColor=white&style=flat-square" alt="Windows x86_64" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-GPL--3.0--only-2ea44f?style=flat-square" alt="Licencia GPL-3.0-only" /></a>
   <a href="#estado-del-proyecto"><img src="https://img.shields.io/badge/estado-en%20desarrollo-1f6feb?style=flat-square" alt="Estado: en desarrollo" /></a>
 </p>
@@ -32,7 +33,11 @@ Embrace Notes es un editor gráfico de notas Markdown para escritorio, escrito e
 
 ## Primeros pasos
 
-La plataforma inicial es **Linux x86_64 con X11 o Wayland y OpenGL**. Para compilar necesitás [Rust estable y Cargo](https://www.rust-lang.org/tools/install), un compilador de C, `make` y CMake. La primera compilación puede necesitar conexión para descargar dependencias.
+La plataforma inicial es **Linux x86_64 con X11 o Wayland y OpenGL**. También podés usar Embrace en **Windows x86_64** (hay binario disponible en [Releases](https://github.com/gonnnza/embrace-notes/releases)).
+
+### Linux
+
+Para compilar necesitás [Rust estable y Cargo](https://www.rust-lang.org/tools/install), un compilador de C, `make` y CMake. La primera compilación puede necesitar conexión para descargar dependencias.
 
 Desde la raíz del proyecto, iniciá el editor:
 
@@ -41,6 +46,16 @@ cargo run --locked
 ```
 
 Sin argumentos, Embrace abre `~/Documentos/EmbraceNotes` y crea la carpeta si no existe. Para trabajar en otra carpeta existente, usá `cargo run --locked -- /ruta/a/tus/notas`.
+
+### Windows
+
+Descargá el `.zip` de la [última release](https://github.com/gonnnza/embrace-notes/releases/latest), extraelo y ejecutá `embrace-notes.exe`.
+
+También podés compilarlo desde el código fuente con Rust instalado:
+
+```powershell
+cargo run --locked
+```
 
 ### Primera vinculación con GitHub
 

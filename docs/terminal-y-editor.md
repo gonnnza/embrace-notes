@@ -1,6 +1,6 @@
 # DEC-01: interfaz gráfica, editor y plataformas
 
-**Decisión vigente:** reemplazar la terminal por una ventana nativa en Rust con `eframe` y `egui`, iconos de `egui-phosphor` y vista previa con `egui_commonmark`. La interfaz usa un tema oscuro independiente del tema del sistema. La plataforma inicial es Linux con X11 o Wayland y OpenGL.
+**Decisión vigente:** reemplazar la terminal por una ventana nativa en Rust con `eframe` y `egui`, iconos de `egui-phosphor` y vista previa con `egui_commonmark`. La interfaz usa un tema oscuro independiente del tema del sistema. La plataforma inicial es Linux con X11 o Wayland y OpenGL; también hay compilación disponible para Windows x86_64.
 
 El [editor local](../README.md#editor-local) usa un búfer Markdown. La barra de formato modifica el texto seleccionado. En el editor, los encabezados Markdown con `#` se ven como títulos sin los marcadores al mover el cursor fuera de su línea (`RF-01`). La vista previa completa también muestra el borrador. Ninguna de las dos guarda los cambios: solo `Ctrl+G` guarda (`RF-06`). Al cerrar la ventana o navegar con cambios se ofrece descartarlos o continuar la edición.
 
