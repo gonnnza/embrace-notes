@@ -1,8 +1,10 @@
 use std::fs::{self, Permissions};
 use std::io::{self, Write};
+#[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
+#[cfg(unix)]
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use tempfile::{Builder, NamedTempFile};
 
@@ -87,8 +89,7 @@ impl Notebook {
             } else if !source.symlink_metadata()?.is_file() {
                 return Err(io::Error::other("La nota cambió durante el traslado"));
             }
-            renameat_with(CWD, &source, CWD, &destination, RenameFlags::NOREPLACE)
-                .map_err(|error| folder_error(error.into()))
+            rename_no_replace(&source, &destination).map_err(folder_error)
         })?;
         self.reindex_after_change();
         Ok(())
@@ -140,7 +141,7 @@ impl PreparedRewrite {
             ));
         }
         let parent = path.parent().unwrap();
-        if parent != backup_dir && parent.metadata()?.dev() != backup_dir.metadata()?.dev() {
+        if parent != backup_dir && !same_device(parent, backup_dir)? {
             return Err(io::Error::other(format!(
                 "No se puede respaldar la nota {} en el mismo sistema de archivos",
                 path.display()
@@ -243,10 +244,37 @@ fn apply_rewrites(
     Ok(())
 }
 
+#[cfg(unix)]
+fn same_device(a: &Path, b: &Path) -> io::Result<bool> {
+    Ok(a.metadata()?.dev() == b.metadata()?.dev())
+}
+
+#[cfg(not(unix))]
+fn same_device(_a: &Path, _b: &Path) -> io::Result<bool> {
+    Ok(true)
+}
+
+#[cfg(unix)]
+fn rename_no_replace(source: &Path, destination: &Path) -> io::Result<()> {
+    renameat_with(CWD, source, CWD, destination, RenameFlags::NOREPLACE).map_err(Into::into)
+}
+
+#[cfg(not(unix))]
+fn rename_no_replace(source: &Path, destination: &Path) -> io::Result<()> {
+    if destination.exists() {
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "destination exists",
+        ));
+    }
+    fs::rename(source, destination)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
     fn a_destination_created_during_preparation_does_not_overwrite_or_break_links() {
         let root = tempfile::tempdir().unwrap();
@@ -266,8 +294,7 @@ mod tests {
 
         let error = apply_rewrites(vec![update], || {
             fs::create_dir(&destination)?;
-            renameat_with(CWD, &source, CWD, &destination, RenameFlags::NOREPLACE)
-                .map_err(io::Error::from)
+            rename_no_replace(&source, &destination)
         })
         .unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
